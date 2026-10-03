@@ -11,12 +11,47 @@ from pathlib import Path
 from typing import Optional
 
 
+def _is_safe_relative_path(path: str) -> bool:
+    """Return True if *path* is a clean, bounded relative path.
+
+    Guards against LLM-captured garbage: absolute or home paths, Windows
+    drive prefixes, control characters, ``..`` or ``.`` components,
+    over-long components, and marker/backtick bleed from the ``=== FILE:``
+    format (the D1 defect that produced on-disk ``path/to/`` garbage).
+    """
+    p = path.strip()
+    if not p or p != path:
+        # Empty, or padded with whitespace that was part of the capture.
+        return False
+    # Control characters anywhere (NUL, newline, CR, tab, VT, FF).
+    if any(ord(c) < 0x20 for c in p):
+        return False
+    # Backslash: Windows absolute/drive paths are never valid here.
+    if "\\" in p:
+        return False
+    if p.startswith(("/", "~")):
+        return False
+    # Windows drive prefix (C:\, C:).
+    if len(p) >= 2 and p[0].isalpha() and p[1] == ":":
+        return False
+    # Marker / backtick bleed from the === FILE: ... === capture.
+    if "===" in p or "`" in p:
+        return False
+    parts = p.split("/")
+    if ".." in parts or "." in parts:
+        return False
+    if any(len(c) > 150 for c in parts):
+        return False
+    return True
+
+
 def parse_llm_output(
     text: str,
 ) -> tuple[list[tuple[str, str]], list[tuple[str, str]], dict]:
     """Parse LLM output for file content and shell commands."""
     files, commands = [], []
     total_code_blocks = len(re.findall(r"```", text)) // 2
+    malformed_dropped = 0
 
     # Structured FILE blocks
     for m in re.finditer(
@@ -25,8 +60,12 @@ def parse_llm_output(
         re.DOTALL,
     ):
         path, code = m.group(1).strip(), m.group(3).rstrip()
-        if code and path:
-            files.append((path, code))
+        if not (code and path):
+            continue
+        if not _is_safe_relative_path(path):
+            malformed_dropped += 1
+            continue
+        files.append((path, code))
 
     # Structured COMMAND blocks
     for m in re.finditer(
@@ -64,6 +103,9 @@ def parse_llm_output(
             if first_line.startswith("#") and "path:" in first_line.lower():
                 inferred = first_line.split("path:")[1].strip()
                 if "/" in inferred or "." in inferred:
+                    if not _is_safe_relative_path(inferred):
+                        malformed_dropped += 1
+                        continue
                     files.append((inferred, code))
                     continue
 
@@ -74,20 +116,34 @@ def parse_llm_output(
             "markers_found": len(files) + len(commands),
             "bare_blocks": bare_blocks,
             "total_code_blocks": total_code_blocks,
+            "malformed_dropped": malformed_dropped,
         },
     )
 
 
 def write_files_to_project(
     files: list[tuple[str, str]], project_path: str
-) -> list[str]:
-    """Write parsed files to disk. Safety: resolve realpath before write, reject escapes."""
-    written = []
+) -> tuple[list[str], list[str]]:
+    """Write parsed files to disk.
+
+    Returns ``(written, rejected)`` where ``rejected`` lists paths that
+    failed safety checks so the caller can record them in
+    ``state["errors"]`` instead of silently skipping.
+
+    Safety: captured paths are first validated by :func:`_is_safe_relative_path`
+    (D1b defense-in-depth), then resolved via realpath before the escape check
+    so symlink chains are caught.
+    """
+    written, rejected = [], []
     proj = os.path.realpath(project_path)
     for path, content in files:
+        if not _is_safe_relative_path(path):
+            rejected.append(path)
+            continue
         # Resolve realpath BEFORE the escape check so symlink chains are caught
         target = os.path.realpath(os.path.join(proj, path))
         if not target.startswith(proj + os.sep) and target != proj:
+            rejected.append(path)
             continue
         parent = os.path.dirname(target)
         if parent:  # Guard: dirname("") returns "" which makedirs("") silently fails
@@ -95,7 +151,7 @@ def write_files_to_project(
         with open(target, "w") as f:
             f.write(content)
         written.append(path)
-    return written
+    return written, rejected
 
 
 def run_command(

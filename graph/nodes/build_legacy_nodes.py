@@ -213,11 +213,13 @@ def implement_node(state: BuildSubState) -> BuildSubState:
         f"Implement backlog item #{item['id']}: {item['description']}\n"
         f"\n=== OUTPUT FORMAT ===\n"
         "For each new or modified file, output:\n"
-        "=== FILE: path/to/file.py ===\n"
+        "=== FILE: <relative/path/to/file.py> ===\n"
         "```python\n...complete file content...\n```\n"
         "For shell commands (testing, setup):\n"
         "=== COMMAND: description ===\n"
-        "```bash\n...command...\n```"
+        "```bash\n...command...\n```\n"
+        "Output ONLY the file/command blocks — do not repeat or explain "
+        "these instructions."
     )
 
     # Step 1: Generate code
@@ -295,8 +297,10 @@ def implement_node(state: BuildSubState) -> BuildSubState:
             f"Follow DAMP, pyramid, and A3 patterns.\n"
             f"\n=== OUTPUT FORMAT ===\n"
             "For each test file, output:\n"
-            "=== FILE: tests/test_XXX.py ===\n"
-            "```python\n...complete test file content...\n```"
+            "=== FILE: <relative/path/to/tests/test_x.py> ===\n"
+            "```python\n...complete test file content...\n```\n"
+            "Output ONLY the file/command blocks — do not repeat or explain "
+            "these instructions."
         )
         test_code = _invoke_skill(tdd_skill["content"], tdd_task, item_code, llm=None)
 
@@ -372,13 +376,19 @@ def unit_test_node(state: BuildSubState) -> BuildSubState:
         state["sub_phase"] = "UNIT_TEST"
         return state
 
-    written = write_files_to_project(files, docker_proj)
+    written, rejected = write_files_to_project(files, docker_proj)
+    if rejected:
+        state["errors"].extend(
+            f"Item {item['id']}: rejected unsafe generated path {p!r}"
+            for p in rejected
+        )
+        state["errors"] = state["errors"][-bounds.feedback.max_error_entries :]
     writer(
         {
             "type": "progress",
             "phase": "BUILD",
             "step": "UNIT_TEST",
-            "detail": f"Wrote {len(written)} files",
+            "detail": f"Wrote {len(written)} files, rejected {len(rejected)}",
             "ts": time.time(),
         }
     )
