@@ -1,5 +1,6 @@
 """OpenHands result merge + local subgraph fallback (seam split S7)."""
 
+import asyncio
 import logging
 from pathlib import Path
 from typing import cast
@@ -25,7 +26,21 @@ def _run_local_subgraph(state: dict) -> dict:
     logger.warning("  -> [OPENHANDS] Running local BUILD subgraph")
     child_state = build_input_mapping(state)
     compiled = get_compiled_subgraph()
-    result = compiled.invoke(child_state)
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+    if loop:
+        # We are inside a running event loop (the async BUILD node's
+        # to_thread worker can occasionally hold a loop). Spinning up a nested
+        # loop is the safe way to drive ainvoke here; the subgraph is
+        # checkpointer-free (compile(checkpointer=False)) so no sync get_tuple.
+        result = loop.run_until_complete(compiled.ainvoke(child_state))
+    else:
+        # No running loop (the common case: this runs in a bare worker thread
+        # via asyncio.to_thread). Sync invoke is fine because the subgraph has
+        # no checkpointer — SyncPregelLoop will not call get_tuple.
+        result = compiled.invoke(child_state)
     return build_output_mapping(cast(BuildSubState, result))
 
 

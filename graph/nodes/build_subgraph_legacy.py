@@ -339,6 +339,24 @@ def build_output_mapping(child: BuildSubState) -> dict:
             "metrics": metrics,
         }
 
+    # D5: partial — normally counts toward the retry budget so a permanently
+    # incomplete build halts instead of livelocking. EXCEPTION: when the
+    # deployment was "not verified" (UAT and/or INT_TEST skipped — e.g. no
+    # Docker daemon in a sandbox), the subgraph genuinely could not verify
+    # the build, which is not a build defect. In that case route to SHIP and
+    # let the VERIFY gate own the pass/fail verdict (Decision 2 / D2), and
+    # leave the retry counter untouched so it does not burn budget looping.
+    deployment_not_verified = uat_result == "skip" or int_test_result == "skip"
+    if deployment_not_verified:
+        next_phase = "SHIP"
+        return {
+            "phase": "BUILD",
+            "error": error_summary,
+            "next_phase": next_phase,
+            "artifacts": artifacts,
+            "metrics": metrics,
+        }
+
     # D5: partial — count it toward the retry budget so a permanently
     # incomplete build halts instead of livelocking.
     fail_count = _increment_build_fail(artifacts)
@@ -400,8 +418,20 @@ def build_subgraph() -> StateGraph:
 
 
 def get_compiled_subgraph():
-    """Return the compiled BUILD subgraph for native parent integration."""
-    return build_subgraph().compile()
+    """Return the compiled BUILD subgraph for native parent integration.
+
+    EYW-389 / subgraph-fix: compile with ``checkpointer=False`` so the subgraph
+    does NOT inherit the parent graph's checkpointer. The parent is compiled
+    with an ``AsyncSqliteSaver`` (sync-incompatible: its sync ``get_tuple``
+    raises ``NotImplementedError``). When the async BUILD node invokes this
+    subgraph synchronously in a worker thread, LangGraph's ``SyncPregelLoop``
+    calls ``checkpointer.get_tuple(...)``; with no checkpointer it used to
+    inherit the parent's saver and crash with ``NotImplementedError``.
+    ``False`` means "use no checkpointer, inherit none" (LangGraph doc), which
+    is correct for a one-shot build subgraph that the parent checkpoints at the
+    BUILD-node boundary instead.
+    """
+    return build_subgraph().compile(checkpointer=False)
 
 
 def build_subgraph_node(state: dict) -> dict:

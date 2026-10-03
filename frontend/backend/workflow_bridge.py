@@ -338,7 +338,10 @@ class WorkflowBridge:
         self._context_folder = persisted.get("_context_folder", "")
         self._spec_text = persisted.get("_spec_text", "")
         self._arckit_artifacts = list(persisted.get("_arckit_artifacts", []))
-        self.status = "running"
+        # Note: status is left as-is (idle) here — run_real() will set it to
+        # "running" after passing its own guard.  Setting it here would trip
+        # the `if self.status == "running": return` guard in run_real() and
+        # the task would exit immediately without starting the graph.
         self.current_phase = hil_phase
         self.waiting_for = hil_phase
         print(
@@ -1250,6 +1253,18 @@ class WorkflowBridge:
 
     async def _poll_user_input(self, phase):
         """Wait for user input with abort check (up to 30 min)."""
+        # Check for pre-existing persisted input FIRST — on recovery the
+        # input is already in self.user_inputs (loaded from disk) but no
+        # event has been fired, so the poll would block for 30 minutes
+        # waiting for a POST that was already consumed at startup.
+        if phase in self.user_inputs:
+            user_input = self.user_inputs.pop(phase)
+            self._save_persisted_inputs()
+            ev = self.add_event(phase, "progress", "User input received (pre-existing)")
+            await self.broadcast(ev)
+            print(f"  → {phase} consuming pre-existing persisted input", flush=True)
+            return user_input
+
         # Ensure an event exists for this phase
         if phase not in self._input_events:
             self._input_events[phase] = asyncio.Event()

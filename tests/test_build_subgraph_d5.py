@@ -128,3 +128,61 @@ def test_d4_second_hard_fail_exhausts_budget_and_halts(tmp_path):
     assert out["artifacts"]["loop_counts"]["BUILD"] == 2
     assert out["next_phase"] is None
     assert out["error"]
+
+
+# ── Deployment-not-verified (no Docker daemon) degrades to SHIP ─────
+
+
+def test_uat_skip_partial_routes_to_ship_not_retry(tmp_path):
+    """When UAT is skipped (e.g. no Docker daemon in a sandbox) the build
+    is 'not verified', not a build defect. It must route to SHIP (VERIFY
+    owns the verdict) and NOT burn the retry budget."""
+    child = _child(
+        tmp_path,
+        backlog=_backlog(3),
+        errors=["Item 4: Docker daemon unavailable (build not verified)"],
+        uat_result="skip",
+        uat_pass_rate=0.0,
+        int_test_result="pass",
+        parent_artifacts={"loop_counts": {}},
+    )
+    out = bg.build_output_mapping(child)
+    assert out["artifacts"]["build_status"] == "partial"
+    assert out["next_phase"] == "SHIP"  # VERIFY owns the verdict
+    # Retry counter untouched (not a build defect to retry)
+    assert out["artifacts"]["loop_counts"].get("BUILD", 0) == 0
+
+
+def test_int_test_skip_partial_routes_to_ship_not_retry(tmp_path):
+    """When INT_TEST is skipped (Docker daemon unavailable) the build is
+    'not verified' -> route to SHIP without burning the retry budget."""
+    child = _child(
+        tmp_path,
+        backlog=_backlog(3),
+        errors=["INT_TEST: Docker daemon unavailable (integration tests not verified)"],
+        uat_result="pass",
+        int_test_result="skip",
+        parent_artifacts={"loop_counts": {}},
+    )
+    out = bg.build_output_mapping(child)
+    assert out["artifacts"]["build_status"] == "partial"
+    assert out["next_phase"] == "SHIP"
+    assert out["artifacts"]["loop_counts"].get("BUILD", 0) == 0
+
+
+def test_deploy_not_verified_does_not_burn_even_with_prior_retry(tmp_path):
+    """A not-verified partial routes to SHIP even if a retry was previously
+    spent — the not-verified path is never a build defect to re-loop."""
+    child = _child(
+        tmp_path,
+        backlog=_backlog(3),
+        errors=["Item 4: Docker daemon unavailable (build not verified)"],
+        uat_result="skip",
+        uat_pass_rate=0.0,
+        int_test_result="skip",
+        parent_artifacts={"loop_counts": {"BUILD": 1}},
+    )
+    out = bg.build_output_mapping(child)
+    assert out["next_phase"] == "SHIP"
+    # Counter is not incremented by the not-verified path
+    assert out["artifacts"]["loop_counts"].get("BUILD") == 1

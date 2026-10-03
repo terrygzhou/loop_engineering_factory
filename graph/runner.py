@@ -122,8 +122,9 @@ def resolve_interrupted_phase(
     next_nodes = getattr(graph_state, "next", None) or ()
     if next_nodes:
         node_name = str(next_nodes[0])
+        node_name_lower = node_name.lower()
         for needle, phase in _NODE_PHASE_MAP:
-            if needle in node_name:
+            if needle in node_name_lower:
                 return phase
     if chunk:
         return (

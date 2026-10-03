@@ -26,10 +26,17 @@ def _run_superApp_agent(
     Returns parsed agent_report.json dict, or {"status": "not_found"} if
     agent-server unavailable.
     """
-    from skill_cache import skill_cache, _load_json_from_git, SKILLS_GIT_REPO
+    # skill_cache is a git-backed skill store that may not be present in
+    # every deployment. The import is intentionally guarded: when the module
+    # (or the cached skill) is unavailable we degrade to the documented
+    # "not_found" fallback so the caller can fall back to scripted/LLM UAT
+    # instead of crashing the whole build (EYW-389 subgraph fix).
+    try:
+        from skill_cache import skill_cache, _load_json_from_git, SKILLS_GIT_REPO
+    except Exception:
+        return {"status": "not_found"}
 
-    cache = skill_cache()
-    content = cache.get_skill("openhands-agent-runner")
+    content = skill_cache().get_skill("openhands-agent-runner")
     if content is None:
         # Try git cache
         try:

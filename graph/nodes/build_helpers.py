@@ -117,6 +117,54 @@ def run_command(
     except Exception as e:
         return -1, "", f"Execution error: {e}"
 
+def docker_daemon_available(timeout: int = 5) -> bool:
+    """Return True if a Docker daemon is reachable in this environment.
+
+    The local BUILD subgraph's UNIT_TEST/INT_TEST gates run
+    ``docker compose build`` / ``docker compose up``. In sandboxed
+    environments (e.g. the loop-orchestrator container without a mounted
+    Docker socket) the ``docker`` CLI is present but no daemon is reachable,
+    so every Docker command fails with "cannot connect to the Docker
+    daemon". When that is the *only* reason a build/container step fails,
+    the caller should degrade gracefully (treat the step as "not verified",
+    advisory) rather than a hard BUILD failure — the VERIFY gate owns the
+    pass/fail verdict.
+
+    Detection: the Docker socket must exist AND a trivial ``docker``
+    probe must connect. A missing socket or a daemon connection error
+    both mean "not available".
+    """
+    import os
+    import subprocess
+
+    # Honor an explicit DOCKER_HOST (tcp://, unix://, ...) when set.
+    docker_host = os.environ.get("DOCKER_HOST", "")
+    socket_candidates = [docker_host] if docker_host else []
+    if not socket_candidates:
+        socket_candidates = [
+            "/var/run/docker.sock",
+            os.path.expanduser("~/.docker/run/docker.sock"),
+        ]
+        # Pick the first that exists; if none exists the daemon is not
+        # reachable via the standard local socket.
+        socket_candidates = [c for c in socket_candidates if os.path.exists(c)]
+        if not socket_candidates:
+            return False
+
+    try:
+        result = subprocess.run(
+            ["docker", "info"],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+        return result.returncode == 0
+    except subprocess.TimeoutExpired:
+        return False
+    except Exception:
+        return False
+
+
 
 def find_docker_project(project_path: str) -> str:
     """Find directory containing docker-compose.yml."""

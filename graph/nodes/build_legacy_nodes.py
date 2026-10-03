@@ -22,6 +22,7 @@ from config.bounds_loader import bounds
 from tools.stream_writer import safe_stream_writer
 
 from .build_helpers import (
+    docker_daemon_available,
     extract_api_specs,
     extract_data_models,
     generate_backlog_md,
@@ -44,7 +45,7 @@ class BuildSubState(TypedDict):
     spec_text: str  # Refined spec
     tasks_text: str  # Task breakdown text
     skills: dict  # Skill registry
-    backlog: list[dict]  # Backlog items with status
+    backlog: list[dict]  # Backlog items with status ("completed"/"failed"/"skipped"/"in-progress")
     backlog_idx: int  # Index of current item being worked on
     impl_plan: str  # Implementation plan
     current_code: str  # Code generated for current item
@@ -52,7 +53,7 @@ class BuildSubState(TypedDict):
     test_result: str  # "pass" / "fail" / "skip"
     test_output: str  # Raw test output
     retry_count: int  # Retries for current item
-    int_test_result: str  # "pass" / "fail"
+    int_test_result: str  # "pass" / "fail" / "skip" (skip = deployment not verified)
     int_test_output: str  # Raw integration test output
     seed_result: str  # "pass" / "fail"
     seed_output: str  # Raw seed output
@@ -413,6 +414,37 @@ def unit_test_node(state: BuildSubState) -> BuildSubState:
         f"docker compose build --no-cache {_svc}", timeout=300, workdir=docker_proj
     )
     if rc != 0:
+        # If no Docker daemon is reachable in this environment, a Docker
+        # build can never succeed. Degrade the item to "not verified"
+        # (advisory) instead of a hard failure: mark it skipped, don't burn
+        # the retry budget, and let the downstream INT_TEST/DEPLOY_GATE/UAT
+        # skip logic surface it. The VERIFY gate owns the pass/fail verdict.
+        if not docker_daemon_available():
+            writer(
+                {
+                    "type": "progress",
+                    "phase": "BUILD",
+                    "step": "UNIT_TEST",
+                    "detail": (
+                        f"Docker daemon unavailable — item {item['id']} not "
+                        f"verified (build skipped, advisory). VERIFY owns the verdict."
+                    ),
+                    "ts": time.time(),
+                }
+            )
+            state["test_result"] = "skip"
+            state["test_output"] = (
+                f"Docker daemon unavailable; build not verified. {err[:120]}"
+            )[: bounds.build.max_test_output_chars]
+            state["errors"].append(
+                f"Item {item['id']}: Docker daemon unavailable (build not verified)"
+            )
+            state["errors"] = state["errors"][-bounds.feedback.max_error_entries :]
+            state["backlog"][idx]["status"] = "skipped"
+            state["backlog_idx"] = idx + 1
+            state["sub_phase"] = "UNIT_TEST"
+            return state
+
         writer(
             {
                 "type": "progress",
@@ -567,6 +599,22 @@ def int_test_node(state: BuildSubState) -> BuildSubState:
         f"docker compose up -d {_svc}", timeout=120, workdir=docker_proj
     )
     if rc != 0:
+        # If no Docker daemon is reachable, integration tests cannot run.
+        # Degrade to "skip" (advisory) instead of a hard "fail": the VERIFY
+        # gate owns the pass/fail verdict when deployment is not verified.
+        if not docker_daemon_available():
+            state["int_test_result"] = "skip"
+            state["int_test_output"] = (
+                f"Docker daemon unavailable; integration tests not verified. "
+                f"{err[:150]}"
+            )[: bounds.build.max_seed_output_chars]
+            state["errors"].append(
+                "INT_TEST: Docker daemon unavailable (integration tests not verified)"
+            )
+            state["errors"] = state["errors"][-bounds.feedback.max_error_entries :]
+            state["sub_phase"] = "INT_TEST"
+            return state
+
         state["int_test_result"] = "fail"
         state["int_test_output"] = err[: bounds.build.max_seed_output_chars]
         state["errors"].append(f"INT_TEST: Container start failed: {err[:200]}")
