@@ -22,6 +22,9 @@ services:
       - build_data:/app/build
       - skill_data:/app/skills
       - ./output:/app/output
+      # Context folder bind — host paths are invisible inside the container
+      # unless mounted. Expose the Obsidian Vault so ArcKit pre-scan works.
+      - "/home/terry/workspace/Obsidian Vault:/home/terry/workspace/Obsidian Vault"
       # Docker socket removed for security — use Docker API over TLS if needed
     deploy:
       resources:
