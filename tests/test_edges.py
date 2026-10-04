@@ -231,8 +231,9 @@ class TestRoutePhase:
             "next_phase": None,
         }
         assert route_phase(terminal) != "BUILD"
-        # The forward-path guard (counter >= 2) routes BUILD -> SEED_DATA.
-        assert route_phase(terminal) == "SEED_DATA"
+        # E4 (2026-10-04): a budget-exhausted TERMINAL build error (error set,
+        # no next_phase override) must halt to ERROR, not forward to SEED_DATA.
+        assert route_phase(terminal) == "ERROR"
 
         # Pre-fix state (counter stays 0, next_phase="BUILD", error=None):
         # sub-threshold UAT on a partial build routes back to BUILD forever.
@@ -271,7 +272,9 @@ class TestRoutePhase:
             "next_phase": None,
         }
         assert route_phase(terminal) != "BUILD"
-        assert route_phase(terminal) == "SEED_DATA"
+        # E4 (2026-10-04): a budget-exhausted TERMINAL build error must halt
+        # to ERROR, not forward to SEED_DATA (would ship a broken build).
+        assert route_phase(terminal) == "ERROR"
 
     def test_build_terminal_error_before_budget_routes_to_error(self):
         """With counter < 2, an error + next_phase=None on BUILD routes to

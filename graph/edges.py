@@ -93,6 +93,15 @@ def route_phase(state: WorkflowState) -> str:
     loop_count = _get_loop_count(state, phase)
     max_loops = 2
     if loop_count >= max_loops:
+        if phase != "VERIFY":
+            # A terminal error (error set, no next_phase override) that has
+            # also exhausted the retry budget must halt, not forward
+            # blindly: forwarding a budget-exhausted terminal BUILD error
+            # to SEED_DATA would ship a known-broken build. (E4, 2026-10-04:
+            # mirrors the documented D4 hard-fail contract — exhausted budget
+            # + terminal error -> ERROR.)
+            if error and not state.get("next_phase"):
+                return "ERROR"
         return _forward_paths.get(phase, END)
 
     # If there's an error, route to ERROR terminal for safe landing.

@@ -7,9 +7,12 @@ Architecture:
 Graceful degradation — never crashes if OTel is unavailable.
 """
 
+import logging
 import time
 from contextlib import contextmanager
 from typing import Any, Optional
+
+logger = logging.getLogger(__name__)
 
 # Graceful import — OTel may not be installed
 _import_error: Optional[str] = None
@@ -55,11 +58,32 @@ def setup_otel() -> bool:
     )
     provider = TracerProvider(resource=resource)
     endpoint = _cfg.services.otel.endpoint
-    exporter = OTLPSpanExporter(endpoint=endpoint)
-    provider.add_span_processor(BatchSpanProcessor(exporter))
+    if _endpoint_reachable(endpoint):
+        exporter = OTLPSpanExporter(endpoint=endpoint)
+        provider.add_span_processor(BatchSpanProcessor(exporter))
+    else:
+        # Host run with no reachable collector (E4, 2026-10-04): install a
+        # no-op provider instead of a BatchSpanProcessor that retries
+        # forever against an unreachable endpoint.
+        logger.info("OTel collector %s unreachable -- using no-op tracer", endpoint)
     trace.set_tracer_provider(provider)
     _configured = True
     return True
+
+
+def _endpoint_reachable(endpoint: str, timeout_s: float = 1.0) -> bool:
+    """Best-effort TCP connectivity probe for the OTLP endpoint."""
+    import socket
+    from urllib.parse import urlparse
+
+    try:
+        parts = urlparse(endpoint)
+        host = parts.hostname or "localhost"
+        port = int(parts.port or (443 if parts.scheme == "https" else 4318))
+        with socket.create_connection((host, port), timeout=timeout_s):
+            return True
+    except Exception:
+        return False
 
 
 class OTelTracer:
