@@ -483,6 +483,17 @@ class WorkflowRunner:
         # forever on input() — emit a warning and fall through to
         # auto-approve-style generated defaults instead.
         if not sys.stdin.isatty():
+            # Visible on stdout so the user sees it even when logs are
+            # filtered or redirected — this is the #1 "why no prompt?" case.
+            print(
+                f"\n⚠  HIL prompt for {phase} requested but stdin is not a TTY.\n"
+                f"   Falling back to auto-approve defaults (headless/CI fail-safe).\n"
+                f"   To get the interactive prompt, run in a terminal:\n"
+                f"     python main.py          # interactive\n"
+                f"   Or skip HIL entirely:\n"
+                f"     python main.py --auto-approve\n",
+                flush=True,
+            )
             logger.warning(
                 "HIL prompt requested for phase=%s but stdin is not a TTY; "
                 "falling back to auto-approve defaults (headless/CI fail-safe)",
@@ -600,6 +611,14 @@ class WorkflowRunner:
                 "ts": time.time(),
             }
         )
+        # Visible header on stdout so the user knows the system is paused
+        # and waiting for their input (the writer event is not visible in
+        # plain CLI mode without a subscriber).
+        hil_label = {
+            "project_setup": "DISCOVER — Project Setup",
+            "interview": "DISCOVER — Interview",
+        }.get(hil_type or "", f"{phase} — Human Input Required")
+        print(f"\n──────────── {hil_label} ────────────", flush=True)
 
         if phase == "DISCOVER":
             # E12: dispatch on the interrupt payload's type — the
