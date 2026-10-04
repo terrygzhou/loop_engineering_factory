@@ -1,10 +1,9 @@
 paths:
-  project_name: test-proj-123
+  project_name: Probe
   workspace_dir: ./output
   project_path: '{{project_name}}'
   skills_dir: skills
   storage_dir: ./storage
-  build_dir: ./build
   guardrails_path: ./config/guardrails.yaml
 services:
   llm:
