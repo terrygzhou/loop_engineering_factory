@@ -491,5 +491,16 @@ async def run_workflow(
             current_input = None
             continue
 
+        # interrupt_after virtual barrier: the graph is paused at a post-node
+        # checkpoint (graph_state.next is empty, but graph_state.interrupts
+        # holds the virtual interrupt). Re-stream with input=None to resume
+        # from the checkpoint and run the next node (e.g. DEFINE after
+        # DISCOVER). Without this check the workflow silently stops at the
+        # first interrupt_after node and reports "completed" with an empty
+        # project.
+        if graph_state.interrupts:
+            current_input = None
+            continue
+
         await events.on_complete(last_chunk)
         return

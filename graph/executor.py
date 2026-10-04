@@ -548,7 +548,7 @@ class WorkflowRunner:
             if not is_interview:
                 # Setup pause — extract from state
                 return {
-                    "project_name": (state or {}).get("project_name", "crm_test"),
+                    "project_name": (state or {}).get("project_name") or "crm_test",
                     "project_description": (state or {}).get("project_description", ""),
                     "context_folder": (state or {}).get("context_folder", ""),
                     "_pause": "project_setup",
