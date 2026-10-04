@@ -12,6 +12,7 @@ import asyncio
 import json
 import os
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,7 @@ except ImportError:
     from abort_manager import AbortManager
 
 # ── EYW-184 safety interlocks (ACHG ↔ ARCH_REVIEW, EYW-171 §8) ──
+from config.bounds_loader import bounds
 from graph.achg_scanner import has_pending_achg, scan_achg_context
 from graph.runner import WorkflowEvents, run_workflow
 
@@ -166,6 +168,9 @@ class WorkflowBridge:
         self._thread_id: str | None = self._load_persisted_inputs().get("_thread_id")
         self._checkpointer = None
         self._input_events: dict[str, asyncio.Event] = {}
+        self.stop_reason: dict[str, Any] | None = None
+        self._heartbeat_task: asyncio.Task | None = None
+        self._heartbeat_stop = asyncio.Event()
 
         # Initialize phase tracking
         for phase in self.PHASES:
@@ -420,6 +425,16 @@ class WorkflowBridge:
 
         return ev
 
+    def _set_stop_reason(self, reason: str, detail: str) -> dict[str, Any]:
+        payload = {"reason": reason, "ts": time.time(), "detail": detail[:500]}
+        self.stop_reason = payload
+        return payload
+
+    async def _emit_stop_reason(self, reason: str, detail: str) -> None:
+        payload = self._set_stop_reason(reason, detail)
+        ev = self.add_event("SYSTEM", "stop_reason", f"Stop reason: {reason}", {"stop_reason": payload})
+        await self.broadcast(ev)
+
     async def broadcast(self, ev: dict):
         """Send event to all WebSocket clients."""
         payload = json.dumps(ev)
@@ -500,6 +515,27 @@ class WorkflowBridge:
             if websocket in self.websocket_clients:
                 self.websocket_clients.remove(websocket)
 
+    async def _heartbeat_loop(self) -> None:
+        """Emit liveness events for long-running workflow runs."""
+        try:
+            interval = int(bounds.observability.heartbeat_interval_s)  # type: ignore[attr-defined]
+        except Exception:
+            interval = 1800
+        if interval <= 0:
+            return
+        while not self._heartbeat_stop.is_set():
+            try:
+                await asyncio.wait_for(self._heartbeat_stop.wait(), timeout=interval)
+                break
+            except asyncio.TimeoutError:
+                pass
+            if self._aborted or self.status not in ("running", "waiting", ""):
+                break
+            phase = self.current_phase or self._last_phase or "SYSTEM"
+            payload = {"type": "heartbeat", "ts": time.time(), "phase": phase}
+            ev = self.add_event(phase, "heartbeat", f"Heartbeat — {phase} still active", {"heartbeat": payload})
+            await self.broadcast(ev)
+
     async def abort(self):
         """Abort the running workflow and fully reset state.
 
@@ -561,6 +597,14 @@ class WorkflowBridge:
         for ev in self._input_events.values():
             ev.set()
         self._input_events.clear()
+        self._heartbeat_stop.set()
+        if self._heartbeat_task and not self._heartbeat_task.done():
+            self._heartbeat_task.cancel()
+            try:
+                await self._heartbeat_task
+            except (asyncio.CancelledError, Exception):
+                pass
+        self._heartbeat_task = None
 
         # Reset phase tracking
         for phase in self.PHASES:
@@ -573,6 +617,7 @@ class WorkflowBridge:
                 "messages": [],
             }
 
+        await self._emit_stop_reason("user_abort", f"Workflow aborted during {self._last_phase or self.current_phase or 'UNKNOWN'}")
         ev = self.add_event("SYSTEM", "aborted", "Workflow aborted — all state reset")
         await self.broadcast(ev)
         return {
@@ -944,6 +989,9 @@ class WorkflowBridge:
         await self.broadcast(ev)
 
         self._last_phase = None
+        self.stop_reason = None
+        self._heartbeat_stop = asyncio.Event()
+        self._heartbeat_task = asyncio.create_task(self._heartbeat_loop())
 
         try:
             from graph.main import build_graph
@@ -997,6 +1045,7 @@ class WorkflowBridge:
                 self.status = "idle"
                 self.current_phase = ""
                 self.waiting_for = None
+                await self._emit_stop_reason("cancelled", f"Workflow run cancelled in phase {self._last_phase or self.current_phase or 'UNKNOWN'}")
             else:
                 print("[Bridge] CancelledError ignored (status=complete)", flush=True)
             if _OTEL_BRIDGE and self._root_span:
@@ -1008,6 +1057,7 @@ class WorkflowBridge:
             self.status = "error"
             ev = self.add_event("SYSTEM", "error", f"Workflow failed: {str(e)[:200]}")
             await self.broadcast(ev)
+            await self._emit_stop_reason("error", f"Workflow failed: {str(e)[:200]}")
             if _OTEL_BRIDGE and self._root_span:
                 self._root_span.set_status(
                     _trace.Status(_trace.StatusCode.ERROR, str(e)[:200])
@@ -1015,6 +1065,14 @@ class WorkflowBridge:
                 self._root_span.end()
             raise
         finally:
+            self._heartbeat_stop.set()
+            if self._heartbeat_task and not self._heartbeat_task.done():
+                self._heartbeat_task.cancel()
+                try:
+                    await self._heartbeat_task
+                except (asyncio.CancelledError, Exception):
+                    pass
+            self._heartbeat_task = None
             # EYW-235: release this run's aiosqlite worker thread (non-daemon;
             # unclosed connections block process shutdown / leak threads per
             # Web run). close() is idempotent; later uses (abort cleanup)
@@ -1090,6 +1148,7 @@ class WorkflowBridge:
             f"[Bridge] Workflow complete, final state keys: {last_keys}",
             flush=True,
         )
+        await self._emit_stop_reason("completed", f"Cycle {self.cycle} complete — all phases done")
         ev = self.add_event(
             "SYSTEM",
             "completed",

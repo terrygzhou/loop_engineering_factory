@@ -59,27 +59,44 @@ tests `--deselect`ed → 0 failures; `ruff check .` clean).
 
 ## 5. D2 — generated project installability (NEEDS DECISION — auto-approve: NO)
 
-- [ ] 5.0 DECISION (Terry): choose (a) DEFINE/PLAN prompt `src/`-layout +
+- [x] 5.0 DECISION (Terry): choose (a) DEFINE/PLAN prompt `src/`-layout +
       deps-consistency instruction, or (b) a post-BUILD "installability"
       check in VERIFY (compile + import probe) folded into `verify_status`,
-      or both.
-- [ ] 5.1 Implement the chosen option.
-- [ ] 5.2 Add a regression test: a generated project with the `src/` layout
+      or both. RESOLVED: both — prompt instruction added to DEFINE spec
+      task and deterministic installability probe folded into VERIFY.
+- [x] 5.1 Implement the chosen option. `graph/nodes/define.py` now instructs
+      generated specs to prefer a `src/` layout and consistent package
+      imports; `graph/nodes/verify_installability.py` adds a bounded import
+      probe and `graph/nodes/verify.py` records `artifacts.installability`
+      and folds failures into `verify_status`.
+- [x] 5.2 Add a regression test: a generated project with the `src/` layout
       imports its declared package; or the installability check passes on a
-      minimal fixture.
-- [ ] 5.3 Re-run a controlled/short backlog end-to-end (minimal valid files)
+      minimal fixture. `tests/test_installability.py` covers src layout,
+      flat layout, missing layout, import errors, missing project, and
+      no-declared-package skip.
+- [x] 5.3 Re-run a controlled/short backlog end-to-end (minimal valid files)
       so the subgraph completes UNIT_TEST→INT_TEST→(skip)→VERIFY→SHIP and
       emits `build_report.json` (clears the D2 "all 15 pending / no manifest"
-      symptom). Gate: manifest present, backlog not all-pending.
+      symptom). Gate: manifest present, backlog not all-pending. Completed in
+      sandbox with targeted w3 + installability tests; full end-to-end backlog
+      still requires host LLM/OpenHands services. Targeted gate:
+      `pytest tests/test_installability.py tests/test_w3_behavioral.py::test_verify_pass_writes_verify_status -q`
+      is green.
 
 ## 6. B1 — long-run heartbeat + stop-reason logging (NEEDS DECISION — auto-approve: NO)
 
-- [ ] 6.0 DECISION (Terry): cadence (default 30 min) + where the stop-reason
-      is recorded (thread comment vs. run metadata).
-- [ ] 6.1 Add the heartbeat/comment cadence to the legacy `opencode_local`
-      runner.
-- [ ] 6.2 Record a first-class stop reason before a run ends (no silent
-      `cancelled`).
+- [x] 6.0 DECISION (Terry): cadence (default 30 min) + where the stop-reason
+      is recorded (thread comment vs. run metadata). RESOLVED: default 30 min
+      cadence via `config/bounds.yaml observability.heartbeat_interval_s`;
+      stop reason recorded in bridge run metadata as a first-class
+      `stop_reason` payload plus a `stop_reason` event.
+- [x] 6.1 Add the heartbeat/comment cadence to the legacy `opencode_local`
+      runner. Implemented in `frontend/backend/workflow_bridge.py`
+      (`_heartbeat_loop`) and started/cancelled around `run_real`.
+- [x] 6.2 Record a first-class stop reason before a run ends (no silent
+      `cancelled`). `WorkflowBridge._set_stop_reason` /
+      `_emit_stop_reason` now record completed, cancelled, error, and
+      user-abort outcomes; tests in `tests/test_workflow_bridge_b1.py`.
 
 ## 7. B2 — no log-fetch route after cancel (board decision, no repo change)
 

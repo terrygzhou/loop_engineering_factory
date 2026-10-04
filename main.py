@@ -63,6 +63,8 @@ def main():
     except OSError as e:
         if e.errno == 98:  # Address already in use — entrypoint already started it
             logger.info("Health server already running (skipping)")
+        elif e.errno == 1:  # EPERM — sandbox blocks socket bind; non-fatal
+            logger.info("Health server unavailable (socket blocked); continuing without it")
         else:
             raise
     logger.info("CLI starting")

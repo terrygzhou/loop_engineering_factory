@@ -38,7 +38,9 @@ _SPEC_TASK_INSTRUCTION = (
     '"check": "<local command, no network>", '
     '"expect": "<expected result>"}]}. '
     "Omit the block entirely when there are no user stories or NFRs to "
-    "derive tests from - never an empty array, never a placeholder."
+    "derive tests from - never an empty array, never a placeholder. "
+    "Prefer a src/ layout (src/<package>/__init__.py). Declare dependencies in pyproject.toml. "
+    "Keep import paths consistent with the declared package root so the generated project is pip-installable."
 )
 
 

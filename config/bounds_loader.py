@@ -113,6 +113,12 @@ class Bounds:
             _bounds_data, "verify.acceptance_timeout_s", 60
         )
 
+    class Observability:
+        # B1: long-run liveness heartbeat cadence; 0 disables heartbeat events
+        heartbeat_interval_s: int = _resolve(
+            _bounds_data, "observability.heartbeat_interval_s", 1800
+        )
+
     class Feedback:
         # Logging & historical context limits
         max_feedback_entry_chars: int = _resolve(
@@ -139,6 +145,7 @@ class Bounds:
     build = Build()
     feedback = Feedback()
     verify = Verify()
+    observability = Observability()
 
 
 bounds = Bounds()

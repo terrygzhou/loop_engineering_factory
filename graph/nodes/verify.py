@@ -29,6 +29,7 @@ from tools.acceptance import parse_acceptance_block
 from tools.audit_logger import AuditLog
 from tools.llm import invoke_skill
 from tools.loader import build_skill_registry
+from graph.nodes.verify_installability import check_installability
 from tools.stream_writer import safe_stream_writer
 
 # ── Main node ───────────────────────────────────────────────────────
@@ -280,6 +281,32 @@ def verify_node(state: dict) -> dict:
             acceptance_tests, project_path, writer
         )
 
+    # ── D2: installability probe (deterministic, LLM-free) ──
+    installability: dict | None = None
+    installability_failure = False
+    if project_path and Path(project_path).exists():
+        writer(
+            {
+                "type": "progress",
+                "phase": "VERIFY",
+                "step": "progress",
+                "detail": "  → Running installability probe...",
+                "ts": time.time(),
+            }
+        )
+        installability = check_installability(project_path)
+        installability_failure = bool(installability and not installability.get("ok", True))
+        if installability_failure:
+            writer(
+                {
+                    "type": "progress",
+                    "phase": "VERIFY",
+                    "step": "warning",
+                    "detail": f"  ⚠ Installability probe failed: {installability.get('reason') or installability.get('import_error')}",
+                    "ts": time.time(),
+                }
+            )
+
     # ── Compute metrics from findings + test results ──
     test_errors = sum(
         1 for v in test_results.values() if v and v.get("failures", 0) > 0
@@ -315,7 +342,10 @@ def verify_node(state: dict) -> dict:
     # the next pass through the graph after a BUILD->VERIFY loop.
     loop_counts = dict(state.get("artifacts", {}).get("loop_counts", {}))
     if has_failures := (
-        findings["critical"] > 0 or test_errors > 0 or acceptance_failures > 0
+        findings["critical"] > 0
+        or test_errors > 0
+        or acceptance_failures > 0
+        or installability_failure
     ):
         loop_counts["VERIFY"] = loop_counts.get("VERIFY", 0) + 1
 
@@ -354,11 +384,18 @@ def verify_node(state: dict) -> dict:
         )
     if acceptance_results:
         update["artifacts"]["acceptance_results"] = json.dumps(acceptance_results)
+    if installability:
+        update["artifacts"]["installability"] = installability
     if has_failures:
+        install_msg = (
+            f", installability not ok ({installability.get('reason') or installability.get('import_error')})"
+            if installability_failure
+            else ""
+        )
         update["error"] = (
             f"VERIFY failed: {findings['critical']} critical, "
             f"{test_errors} test suite failures, "
-            f"{acceptance_failures} acceptance test failures"
+            f"{acceptance_failures} acceptance test failures{install_msg}"
         )
     if metrics_update:
         update["metrics"] = metrics_update

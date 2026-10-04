@@ -68,3 +68,8 @@ feedback:
   max_error_entries: 10
   # Max historical feedback patterns to load (top_k for ChromaDB)
   max_chroma_patterns: 3
+
+# ── Observability ────────────────────────────────────────────────────
+observability:
+  # B1: long-run liveness heartbeat cadence (0 disables heartbeat events)
+  heartbeat_interval_s: 1800
