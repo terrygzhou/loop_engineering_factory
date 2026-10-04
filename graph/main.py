@@ -102,8 +102,17 @@ def build_graph(checkpointer=None, auto_approve=False):
     # DISCOVER uses in-node interrupt() for two sequential HIL pauses.
     # Adding it to interrupt_after would suppress in-node interrupt() calls
     # on resume — so it stays out, and the bridge catches __interrupt__ chunks.
+    # DISCOVER uses two sequential in-node interrupt() calls (project_setup +
+    # interview). It must NOT appear in interrupt_after: the post-node
+    # virtual barrier would suppress the in-node interrupt() calls on the
+    # resume re-run (LangGraph 1.x), so the interview pause never fires.
+    # The bridge/runner catches __interrupt__ chunks from the in-node
+    # interrupt() directly; no post-node barrier is needed for DISCOVER.
+    #
+    # ARCH_REVIEW and REFLECT use a single in-node interrupt() each. They
+    # stay in interrupt_after because the post-node barrier is harmless
+    # there (only one pause, so no resume re-run suppression issue).
     hil_nodes = [
-        "DISCOVER",
         "ARCH_REVIEW",
         "REFLECT",
     ]
