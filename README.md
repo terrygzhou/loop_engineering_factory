@@ -223,7 +223,8 @@ graph TB
 
 | Component | Responsibility | Config Key |
 |-----------|---------------|------------|
-| `main.py` | CLI entry — headless auto-approve | `workflow.auto_approve` |
+| `main.py` | CLI entry — interactive in a TTY, headless with `--auto-approve`; flags: `--project`, `--spec`, `--context`, `--auto-approve`, `--interactive`, `--improve` | `workflow.auto_approve` |
+| `graph/executor.py` `WorkflowRunner._hil_cli` | CLI HIL handler: non-TTY fail-safe falls back to auto-approve defaults; `force_interactive` (`--interactive`) bypasses the TTY check | N/A |
 | `frontend/backend/app.py` | FastAPI backend — workflow API :48011 | `services.loop_api.*` |
 | `frontend/backend/workflow_bridge.py` | SSE event bridge + HIL interrupt handling | `services.product.*` |
 | `graph/main.py` | LangGraph StateGraph definition | `workflow.hil_mode` |
@@ -336,18 +337,54 @@ observability:
   port: 8081
 ```
 
-### Option A: CLI (Headless, Auto-Approve)
+### Option A: CLI (main.py)
 
-Runs the full pipeline without human intervention. DISCOVER generates default interview notes from the spec.
+The CLI (`main.py`) runs the same `WorkflowRunner` as the Web UI — identical node execution, a terminal UX layer instead of SSE. It supports interactive **and** headless modes:
 
 ```bash
-# Build and start (no bind mounts — uses Docker volume for output)
+# In a terminal — DISCOVER prompts at its two HIL gates
+# (project setup + interview) plus the ARCH_REVIEW approval gate
+python main.py --project my-proj
+
+# Provide the spec/idea and/or an existing codebase up front
+python main.py --project my-proj --spec "one-line idea" --context /path/to/code
+
+# Headless / CI — skip every HIL gate; DISCOVER generates default
+# interview notes from the spec, ARCH_REVIEW auto-approves
+# (unless a pending ACHG change blocks it)
+python main.py --project my-proj --spec "one-line idea" --auto-approve
+
+# Improve a previously deployed product — reads storage/live.json
+# and skips the interview
+python main.py --project my-proj --improve
+
+# Force interactive prompts even when stdin is not a TTY
+# (IDE terminals, piped shells, CI sandboxes)
+python main.py --project my-proj --interactive
+```
+
+**Non-TTY fail-safe:** when a HIL prompt is requested but `stdin` is not a TTY
+(piped shell, CI runner), the CLI prints a visible warning and falls back to
+auto-approve-style generated defaults instead of blocking on `input()` —
+headless runs never hang. Use `--interactive` to override the fail-safe when
+the terminal does support prompts despite `isatty()` reporting false.
+
+Running it inside the container (rather than on the host) reuses the Docker
+setup:
+
+```bash
+# Build and start the stack (the loop container also serves the
+# Web UI + API; the CLI runs in the foreground of docker run)
 docker compose up -d --build loop
 
-# Monitor logs
-docker compose logs -f loop
+# Run the CLI headless inside the container
+docker run --rm loop_factory-loop python main.py --project my-proj --auto-approve
 
-# Access the health endpoint
+# Or exec into the running container
+docker compose exec loop python main.py --project my-proj
+
+# Monitor logs / health
+docker compose logs -f loop
 curl http://localhost:48081/health
 ```
 
@@ -403,7 +440,7 @@ docker compose up -d --build
 
 ## Key Components
 
-- **Entry Points**: CLI (`main.py`) for headless auto-approve, or Web UI (FastAPI `:48011`) for HIL workflow
+- **Entry Points**: CLI (`main.py`) — interactive in a TTY, headless with `--auto-approve`, `--interactive` forces prompts on non-TTY — or Web UI (FastAPI `:48011`) for the dashboard-driven HIL workflow
 - **LangGraph Engine**: `StateGraph` with 9 phase nodes, conditional routing via `route_phase()` in `edges.py`, in-node `interrupt()` for HIL pauses
 - **State Management**: `WorkflowState` (~50 top-level keys) + `CycleMetrics` (9 fields) — pruned for token efficiency. All keys initialized in `graph/executor.py`
 - **Skills System**: 34 `SKILL.md` files loaded by `tools/loader.py`, invoked via `tools/llm.py` with context optimization
@@ -418,7 +455,7 @@ docker compose up -d --build
 
 ### 1. Start with the CLI
 
-For a first run, **use the CLI entry point (`main.py` headless auto-approve mode) before the Web UI**. The CLI exercises the core LangGraph node chain directly; the Web UI additionally runs the SSE event bridge and HIL-interrupt handling, which have known bugs being fixed in the webhook bridging between the bridge and the LangGraph nodes. Running the CLI first isolates engine issues from bridge issues and avoids chasing UI-layer regressions.
+For a first run, **use the CLI entry point (`main.py`, e.g. `python main.py --project my-proj --auto-approve` for headless, or bare `python main.py --project my-proj` in a terminal) before the Web UI**. The CLI exercises the core LangGraph node chain directly; the Web UI additionally runs the SSE event bridge and HIL-interrupt handling, which have known bugs being fixed in the webhook bridging between the bridge and the LangGraph nodes. Running the CLI first isolates engine issues from bridge issues and avoids chasing UI-layer regressions.
 
 ### 2. External LLM Endpoints
 
