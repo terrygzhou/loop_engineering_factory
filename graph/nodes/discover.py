@@ -95,13 +95,16 @@ async def discover_node(state: dict) -> dict:
     arckit_files = [
         str(p).strip() for p in (state.get("arckit_artifacts") or []) if str(p).strip()
     ]
-    if not auto_approve:
+    # Scan only when there is something to scan: a non-empty context folder
+    # OR an explicit operator-supplied artefact list. An empty context folder
+    # with no explicit files is a greenfield run — scanning Path("/dev/null")
+    # is pointless and triggers a spurious NO_ARTIFACTS warning.
+    ctx_folder = state.get("context_folder") or ""
+    if not auto_approve and (ctx_folder or arckit_files):
         try:
             from tools.arckit_loader import load_arckit_artifacts
 
-            arckit_ctx = load_arckit_artifacts(
-                state.get("context_folder") or "", files=arckit_files or None
-            )
+            arckit_ctx = load_arckit_artifacts(ctx_folder, files=arckit_files or None)
         except Exception as e:  # noqa: BLE001 — ingestion must never break DISCOVER
             logging.getLogger("discover").warning("ArcKit artefact scan failed: %s", e)
             arckit_ctx = None

@@ -28,11 +28,21 @@ _configured = False
 
 
 def setup_otel() -> bool:
-    """Configure OTel SDK. Idempotent — returns False if already configured."""
+    """Configure OTel SDK. Idempotent — returns False if already configured.
+
+    Respects OTEL_DISABLED=true (env) to skip setup entirely on host runs
+    where no collector is reachable. Also respects OTEL_EXPORTER_OTLP_ENDPOINT
+    for the collector address (resolved by the config loader).
+    """
     global _configured
     if _configured:
         return False
     if _import_error:
+        return False
+
+    import os
+
+    if os.getenv("OTEL_DISABLED", "").lower() in ("1", "true", "yes"):
         return False
 
     from config.loader import config as _cfg
@@ -88,13 +98,20 @@ class OTelTracer:
         return self._root_span
 
     def end_workflow(self, status: str = "completed", error: Optional[str] = None):
-        """Close the root workflow span."""
+        """Close the root workflow span.
+
+        The span is ended exactly once: via __exit__ on the context manager
+        (which owns the end() call). We only add the final event here; we
+        do NOT call span.end() directly to avoid the 'Calling end() on an
+        ended span' warning when __exit__ already ended it.
+        """
         if self._root_span:
             self._root_span.add_event(
                 f"workflow.{status}",
                 attributes={"status": status, "error": error or ""},
             )
-            self._root_span.end()
+        # __exit__ ends the span and clears the context; calling span.end()
+        # again would log 'Calling end() on an ended span'.
         if self._root_cm:
             self._root_cm.__exit__(None, None, None)
             self._root_cm = None
