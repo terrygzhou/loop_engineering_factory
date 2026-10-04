@@ -213,7 +213,7 @@ class WorkflowRunner:
     2. GraphInterrupt → on_hil() → Command(resume=...) → graph.stream()
     """
 
-    def __init__(self, auto_approve=False):
+    def __init__(self, auto_approve=False, force_interactive=False):
         import uuid as _uuid
 
         self.checkpointer = _get_checkpointer()
@@ -222,6 +222,7 @@ class WorkflowRunner:
         )
         self.thread_id = str(_uuid.uuid4())
         self.auto_approve = auto_approve
+        self.force_interactive = force_interactive
 
     def _get_fresh_checkpointer(self):
         """Return a fresh checkpointer (official AsyncSqliteSaver) for a new run."""
@@ -233,8 +234,11 @@ class WorkflowRunner:
         context_folder: str = "",
         auto_approve: bool = False,
         improve_mode: bool = False,
+        force_interactive: bool = False,
     ):
         """Run the workflow synchronously with observability instrumentation."""
+        if force_interactive:
+            self.force_interactive = True
         config.reset_paths(project_name)
         self.checkpointer = self._get_fresh_checkpointer()
         self.graph = build_graph(
@@ -288,6 +292,13 @@ class WorkflowRunner:
                 state, auto_approve, on_hil=self._hil_cli
             ):
                 last = chunk
+            # Surface a swallowed stream error (checkpointer/graph failure) so
+            # main.py reports status=error instead of a silent 0.0s "completed".
+            ev = getattr(self, "_last_cli_events", None)
+            if ev is not None and ev.error is not None:
+                merged = dict(last) if isinstance(last, dict) else {}
+                merged["error"] = f"{type(ev.error).__name__}: {ev.error}"
+                last = merged
             return last
 
         return asyncio.run(_run())
@@ -322,6 +333,10 @@ class WorkflowRunner:
             def __init__(self):
                 self._phase_start: dict[str, float] = {}
                 self._prev = None
+                # EYW: capture the first stream error so run_interactive can
+                # surface it on the returned result — a swallowed checkpointer/
+                # graph failure must not masquerade as a silent 0.0s "completed".
+                self.error: BaseException | None = None
 
             def _w(self):
                 return safe_stream_writer()
@@ -400,7 +415,10 @@ class WorkflowRunner:
                     )
 
             async def on_error(self, error):
-                log_event(logger, "stream.error", error=str(error))
+                # Surface the real failure (see self.error note in __init__).
+                if self.error is None:
+                    self.error = error
+                log_event(logger, "stream.error", error=str(error), level="error")
                 self._w()(
                     {
                         "type": "progress",
@@ -412,6 +430,7 @@ class WorkflowRunner:
                 )
 
         events = _CliEvents()
+        self._last_cli_events = events
 
         async def _input_handler(pause):
             # E12: thread hil_type through so the HIL handlers can dispatch
@@ -482,7 +501,9 @@ class WorkflowRunner:
         # invocations without a TTY must not block a threadpool worker
         # forever on input() — emit a warning and fall through to
         # auto-approve-style generated defaults instead.
-        if not sys.stdin.isatty():
+        if not sys.stdin.isatty() and not self.force_interactive:
+            # --interactive forces the interactive path even when stdin is not
+            # a TTY (e.g. IDE terminals that support TTY prompts).
             # Visible on stdout so the user sees it even when logs are
             # filtered or redirected — this is the #1 "why no prompt?" case.
             print(
@@ -490,6 +511,7 @@ class WorkflowRunner:
                 f"   Falling back to auto-approve defaults (headless/CI fail-safe).\n"
                 f"   To get the interactive prompt, run in a terminal:\n"
                 f"     python main.py          # interactive\n"
+                f"     python main.py --interactive   # force prompt even on non-TTY\n"
                 f"   Or skip HIL entirely:\n"
                 f"     python main.py --auto-approve\n",
                 flush=True,

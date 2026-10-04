@@ -40,6 +40,11 @@ def parse_args():
         "--auto-approve", action="store_true", help="Skip all HIL gates"
     )
     parser.add_argument(
+        "--interactive",
+        action="store_true",
+        help="Force interactive HIL prompts even when stdin is not a TTY (IDE terminals, piped shells)",
+    )
+    parser.add_argument(
         "--improve",
         action="store_true",
         help="Improve a previously deployed product (read live.json, skip interview)",
@@ -103,12 +108,13 @@ def main():
     mode = "IMPROVE" if args.improve else "NEW"
     print(f"\n=== Loop Engineering — {mode} [{name}] ===")
 
-    runner = WorkflowRunner(auto_approve=args.auto_approve)
+    runner = WorkflowRunner(auto_approve=args.auto_approve, force_interactive=args.interactive)
     result = runner.run_interactive(
         project_name=name,
         context_folder=context,
         auto_approve=args.auto_approve,
         improve_mode=args.improve,
+        force_interactive=args.interactive,
     )
 
     duration = round(time.time() - start, 1)
