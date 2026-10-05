@@ -1,8 +1,7 @@
 """Tests for config/loader.py — env var > config.yaml > default resolution."""
-import os
 import sys
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -113,6 +112,26 @@ class TestConfigObject:
             assert False, "Should raise ValueError"
         except ValueError:
             pass
+
+    def test_set_project_name_default_in_memory_only(self, tmp_path, monkeypatch):
+        """N3: default (no env) must not modify the tracked config.yaml file."""
+        import config.loader as loader
+
+        monkeypatch.delenv("LOF_PERSIST_PROJECT_NAME", raising=False)
+        cfg = loader.Config()
+        before = loader._config_path.read_text()
+        cfg.set_project_name("in-memory-proj")
+        assert cfg.paths.project_name == "in-memory-proj"
+        assert loader._config_path.read_text() == before, "config.yaml was dirtied by default set_project_name"
+
+    def test_set_project_name_opt_in_persists(self, monkeypatch):
+        """N3: LOF_PERSIST_PROJECT_NAME=1 must still persist to config.yaml."""
+        import config.loader as loader
+
+        monkeypatch.setenv("LOF_PERSIST_PROJECT_NAME", "1")
+        cfg = loader.Config()
+        cfg.set_project_name("persisted-proj")
+        assert loader._config["paths"]["project_name"] == "persisted-proj"
 
     def test_set_project_name_rejects_container_path(self):
         from config.loader import Config

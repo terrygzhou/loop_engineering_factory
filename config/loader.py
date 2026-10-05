@@ -314,13 +314,21 @@ class Config:
         _config.setdefault("workflow", {})["hil_mode"] = self.workflow.hil_mode
         _config["workflow"]["max_retries"] = self.workflow.max_retries
         _config["workflow"]["auto_approve"] = self.workflow.auto_approve
-        try:
-            _save_yaml(str(_config_path), _config)
-        except OSError:
-            pass
-        print(
-            f"  ✓ config.yaml updated: project_name={name}, project_path={self.paths.project_path}"
-        )
+        # N3: default is in-memory only (no git-tracked config.yaml mutation);
+        # opt-in persistence via LOF_PERSIST_PROJECT_NAME=1.
+        import os
+        if os.environ.get("LOF_PERSIST_PROJECT_NAME") == "1":
+            try:
+                _save_yaml(str(_config_path), _config)
+            except OSError:
+                pass
+            print(
+                f"  ✓ config.yaml persisted: project_name={name}, project_path={self.paths.project_path}"
+            )
+        else:
+            print(
+                f"  ✓ project_name updated in-memory: {name}, project_path={self.paths.project_path}"
+            )
 
     def reset_paths(self, project_name: str):
         """Reset paths at workflow start to prevent cross-run contamination.

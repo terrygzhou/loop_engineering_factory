@@ -282,11 +282,19 @@ def implement_node(state: BuildSubState) -> BuildSubState:
             impl_context,
             llm=None,
         )
-        item_code = result
+        # Decision 3: invoke_skill returns None on fatal LLM failure. Coerce
+        # to "" so the result can be concatenated / stored without crashing
+        # (the 2026-10-05 GloryEV live run hit TypeError on None + str).
+        item_code = result or ""
+        if result is None:
+            state["errors"].append(
+                f"Item {item['id']}: implementation LLM call failed (fatal) — "
+                f"no code generated this attempt"
+            )
         # Cap to prevent unbounded memory growth
         state["all_generated_code"] = state["all_generated_code"][
             -bounds.artifacts.max_generated_code_entries :
-        ] + [result]
+        ] + [item_code]
 
     # Step 2: Generate tests
     tdd_skill = skills.get("test-driven-development", {})
@@ -302,7 +310,7 @@ def implement_node(state: BuildSubState) -> BuildSubState:
             "Output ONLY the file/command blocks — do not repeat or explain "
             "these instructions."
         )
-        test_code = _invoke_skill(tdd_skill["content"], tdd_task, item_code, llm=None)
+        test_code = _invoke_skill(tdd_skill["content"], tdd_task, item_code, llm=None) or ""
 
     state["current_code"] = item_code
     state["test_code"] = test_code
@@ -719,7 +727,7 @@ Requirements:
         spec_text
         + f"\n\nData models: {json.dumps(data_models, indent=2)}\nAPI specs: {json.dumps(api_specs, indent=2)}"
     )
-    seed_script = _invoke_skill(seed_skill["content"], task, context, llm=None)
+    seed_script = _invoke_skill(seed_skill["content"], task, context, llm=None) or ""
 
     # Clean markdown fences
     clean_script = seed_script.strip()
@@ -1079,7 +1087,7 @@ def security_review_node(state: BuildSubState) -> BuildSubState:
 
         result = _invoke_skill(
             security_skill["content"], task, f"Project: {project_path}", llm=None
-        )
+        ) or ""
         state["security_review"] = result[:5000]
         writer(
             {
@@ -1125,7 +1133,7 @@ def code_review_node(state: BuildSubState) -> BuildSubState:
 
         result = _invoke_skill(
             review_skill["content"], task, f"Project: {project_path}", llm=None
-        )
+        ) or ""
         state.setdefault("code_review", "")
         state["code_review"] = result[: state["skills"].get("max_review_chars", 5000)]
         writer(

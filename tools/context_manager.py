@@ -10,8 +10,13 @@ from typing import Optional
 def estimate_tokens(text: str) -> int:
     """Estimate token count using character-based heuristic.
     Rule of thumb: ~4 chars per token for English text.
+
+    None-tolerant: a None (or any falsy) value yields 0 tokens so a stray
+    None context cannot crash prompt assembly (Decision 3, defect N2).
     """
     if not text:
+        return 0
+    if text is None:
         return 0
     # More accurate estimation accounting for code vs prose
     # Code tends to be denser, prose sparser
@@ -97,6 +102,10 @@ def prune_context(
     total = 0
 
     for name, content, priority in sorted_ctx:
+        # None-tolerant: a None content value contributes nothing.
+        if content is None:
+            continue
+        content = content if isinstance(content, str) else str(content)
         tokens = estimate_tokens(content)
         if total + tokens > max_tokens:
             # Compress this item to fit remaining space
