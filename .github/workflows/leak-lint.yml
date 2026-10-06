@@ -1,0 +1,85 @@
+name: EDI Decoupling Lint
+
+# EYW-460 — mechanical enforcement of the EDI-decoupling rule (follow-up from
+# recipes/LEAK_AUDIT-eyw-457.md). The Loop Factory engine (graph/) and the
+# repo's generic skill catalog (skills/) must stay domain-blind: project-specific
+# EDI/BizTalk vocabulary (the SingData/EDI migration domain) must never leak
+# upward into the engine or the shippable generic skills. This job greps for a
+# fixed keyword list and FAILS the build on any hit outside the documented
+# whitelist.
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  leak-lint:
+    name: EDI Decoupling Lint (graph/ + skills/)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check for project-specific string leaks
+        run: |
+          # Scanned scope: the engine (graph/ — nodes/state/edges) + the repo's
+          # generic skills catalog. Keyword list per recipes/LEAK_AUDIT-eyw-457.md.
+          #
+          # WHITELIST (documented false positives from LEAK_AUDIT-eyw-457.md):
+          #   1. skills/source-driven-development/SKILL.md : MDN
+          #      -> the web-docs site (MDN / web.dev / html.spec.whatwg.org),
+          #         not an EDI acknowledgement layer.
+          #   2. skills/idea-refine/SKILL.md : partner
+          #      -> generic words ("thinking partner", "ideation partner"),
+          #         not an EDI trading partner.
+          #
+          # Matching semantics (per keyword, case-sensitive, word-bounded):
+          #   - plain words (partner)  -> grep -w
+          #   - hyphenated tokens (ack-layer, four-ack, 9-question,
+          #     per-interface) -> fixed-string substring, because grep -w
+          #     does not word-bound a leading digit or hyphen
+          #   - numeric tokens (997, 855) -> -w, so 1997 / 1855 never fire
+          #   - acronyms (EDI, X12, AS2, MDN, SAP, IDoc) -> -w case-sensitive,
+          #     so e.g. REDIS never matches EDI
+          #
+          # NOT scanned (out of scope, documented here for reviewability):
+          #   - recipes/ : the decoupling audit + brownfield recipe legitimately
+          #     name EDI/BizTalk in their domain examples
+          #   - skills/SKILLS_INDEX.json : generated artifact, gitignored
+          set -uo pipefail
+
+          STATUS=0
+          for kw in EDI BizTalk 997 855 X12 AS2 MDN SAP IDoc partner singdata Boomi MuleSoft; do
+            hits=$(grep -rn -w --include='*.py' --include='*.md' --include='*.yaml' --include='*.yml' "$kw" graph/ skills/ 2>/dev/null | grep -v __pycache__ || true)
+            if [ -n "$hits" ]; then
+              # Whitelisted false positive: web-docs "MDN" reference
+              hits=$(printf '%s\n' "$hits" | grep -v '^skills/source-driven-development/SKILL.md:' || true)
+              # Whitelisted false positive: generic "thinking/ideation partner"
+              if [ -n "$hits" ] && [ "$kw" = "partner" ]; then
+                hits=$(printf '%s\n' "$hits" | grep -v '^skills/idea-refine/SKILL.md:' || true)
+              fi
+              if [ -n "$hits" ]; then
+                echo "::error::EDI-decoupling leak: keyword '$kw' found in graph/ or skills/ (see recipes/LEAK_AUDIT-eyw-457.md):"
+                printf '%s\n' "$hits"
+                STATUS=1
+              fi
+            fi
+          done
+
+          # Hyphenated / digit-leading tokens: fixed-string substring match.
+          for kw in "ack-layer" "four-ack" "9-question" "per-interface"; do
+            hits=$(grep -rn -F -e "$kw" --include='*.py' --include='*.md' --include='*.yaml' --include='*.yml' graph/ skills/ 2>/dev/null | grep -v __pycache__ || true)
+            if [ -n "$hits" ]; then
+              echo "::error::EDI-decoupling leak: keyword '$kw' found in graph/ or skills/ (see recipes/LEAK_AUDIT-eyw-457.md):"
+              printf '%s\n' "$hits"
+              STATUS=1
+            fi
+          done
+
+          if [ "$STATUS" -eq 0 ]; then
+            echo "EDI-decoupling lint passed: no project-specific strings in graph/ or skills/"
+          else
+            echo "EDI-decoupling lint failed — domain vocabulary leaked into engine or generic skills"
+          fi
+          exit $STATUS
