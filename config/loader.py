@@ -109,6 +109,9 @@ class Config:
         prompt_log_dir: str = _resolve(
             "PROMPT_LOG_DIR", _config, "paths.prompt_log_dir", "build/prompt_logs"
         )
+        recipes_dir: str = _resolve(
+            "RECIPES_DIR", _config, "paths.recipes_dir", "recipes"
+        )
 
         @property
         def project_path(self) -> str:

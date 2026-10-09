@@ -1,0 +1,175 @@
+# ============================================================================
+# Loop Factory — Brownfield Migration Recipe
+# ----------------------------------------------------------------------------
+# A generic "migration mode" for the Loop Factory engine. It sits next to the
+# default greenfield recipe (the implicit single-pipeline mode). This file is
+# deliberately domain-blind: it defines the *shape* of a brownfield migration
+# (classify -> wave build -> reconcile -> parallel-run -> cutover -> rollback),
+# never the *content* of any one client's platform.
+#
+# LAYERING (the productisation test):
+#   engine -> recipe -> domain pack -> project config
+#   Every layer knows only the one below it. Ask of every line in this file:
+#   "would this change if the next client had zero to do with this platform?"
+#   If yes, it does not belong here — it belongs in the domain pack or project
+#   config. The same recipe ships to a Boomi estate, a MuleSoft estate, or any
+#   other estate; only the domain pack changes.
+#
+# No domain vocabulary in this file: no platform names, no document/message
+# types, no protocol names, no partner or vendor names, no client paths.
+# ============================================================================
+
+meta:
+  name: brownfield-migration
+  version: 1.0.0
+  status: draft
+  supersedes: null
+  description: >
+    Replaces an existing in-production estate with an equivalent capability,
+    wave by wave, with per-wave reconciliation, a parallel run, cutover with
+    rollback triggers, and decommission. Reusable across estates and
+    platforms — the client's specifics live in a domain pack (see
+    domain_pack_contract, below) and project config.
+
+# ----------------------------------------------------------------------------
+# 1. INPUTS — all project knowledge enters as files, never as engine code.
+# ----------------------------------------------------------------------------
+inputs:
+  # The Context Folder pointed at the client's ArcKit 000-global artifacts.
+  # The factory *consumes* ARC-000-*.md and intake JSONs; it never shares code
+  # with ArcKit. The intake JSONs carry the estate inventory that drives
+  # wave classification (section 2).
+  context_folder: "{{project_context_folder}}"   # -> ArcKit 000-global tree
+  arckit_artifacts:                              # explicit override (files= mode)
+    - "{{project_context_folder}}/ARC-000-*.md"
+    - "{{project_context_folder}}/.arckit/intake/*.json"
+
+  # Domain pack: loaded through the EXISTING skills_dir override mechanism
+  # (SKILLS_DIR env or config paths.skills_dir). A project pins its pack
+  # here; the engine loads whatever skills it finds. No new loading path.
+  skills_dir: "{{project_domain_pack_dir}}"      # see domain_pack_contract
+
+# ----------------------------------------------------------------------------
+# 2. WAVE CLASSIFICATION — the estate's assets are bucketed into migration
+#    waves by an effort/risk class (the domain pack supplies the class
+#    definitions; the recipe only defines the *shape*).
+# ----------------------------------------------------------------------------
+classification:
+  source: >
+    The estate inventory (application-inventory + application-rationalization
+    intake JSONs) is classified into waves. The class vocabulary is the
+    domain pack's; the recipe keeps it abstract as {low, mid, high}.
+  waves:
+    - id: wave-0
+      kind: discovery-and-definition
+      contents: "inventory sign-off, asset classification scheme, exit criteria"
+      exit: "written, signed-off asset classification; scope in/out frozen"
+    - id: wave-1
+      kind: foundation
+      contents: "platform foundation + the lowest-risk, highest-volume assets"
+      exit: "reconciliation clean at message level for this wave"
+    - id: wave-2
+      kind: complex-logic
+      contents: "the mid/high-class assets and any cross-system coupling"
+      exit: "reconciliation clean; rollback path documented for the wave"
+    - id: wave-3
+      kind: cutover
+      contents: "partner/channel cutover in ordered sub-waves"
+      exit: "parallel run green; cutover with rollback per sub-wave"
+    - id: wave-4
+      kind: decommission
+      contents: "retire the old estate; stabilise + hypercare window"
+      exit: "old estate off; hypercare window elapsed with no regressions"
+  ordering_rule: >
+    Low-risk/high-volume first, high-risk last. The largest schedule driver is
+    the cutover long tail, so cutover sub-waves are ordered lowest-risk-first.
+
+# ----------------------------------------------------------------------------
+# 3. PER-WAVE RECONCILIATION GATE — a human-in-the-loop gate at the end of
+#    every build wave. The engine reuses its existing HIL interrupt(); the
+#    gate carries machine-checkable reconciliation assertions (section 5).
+# ----------------------------------------------------------------------------
+gates:
+  reconciliation:
+    mode: hil                                  # HIL pause, like ARCH_REVIEW
+    run_after: [wave-1, wave-2, wave-3]
+    pass_condition: >
+      Message-level reconciliation for the wave is clean: zero loss, zero
+      duplication, zero silent misprocessing against the domain pack's
+      reconciliation assertions. A failing gate loops the wave back to BUILD
+      (engine retry semantics); budget-exhausted halts to ERROR.
+    evidence_artifact: "reconciliation_<wave>.json"   # written to output/
+
+# ----------------------------------------------------------------------------
+# 4. CUTOVER — ordered sub-waves, each with a rollback trigger.
+# ----------------------------------------------------------------------------
+cutover:
+  sub_wave_ordering: lowest-risk-first
+  per_sub_wave:
+    rollback_trigger:
+      - "reconciliation error rate exceeds threshold"
+      - "silent-misprocessing detected (valid transport, wrong outcome)"
+      - "rollback window exceeded without a green parallel run"
+    rollback_action: >
+      Revert the sub-wave to the old estate channel; record the trigger and
+      the message-level diff; do not advance to the next sub-wave until the
+      trigger is cleared.
+    documented_rollback_required: true        # no sub-wave cuts over without one
+
+# ----------------------------------------------------------------------------
+# 5. PARALLEL-RUN ASSERTIONS — the domain pack defines WHAT to assert; the
+#    recipe defines the invariants every migration must satisfy. These run in
+#    the VERIFY phase as machine-checkable acceptance tests (existing W5
+#    acceptance block: fenced JSON in the spec).
+# ----------------------------------------------------------------------------
+parallel_run:
+  duration: ">= 1 observation window per sub-wave"
+  invariants:                                   # platform-agnostic
+    - id: no-loss
+      assert: "every input event is accounted for in the target estate"
+    - id: no-duplication
+      assert: "replay is idempotent; a re-run of the same event is a no-op"
+    - id: no-silent-misprocessing
+      assert: >
+        a successfully-delivered event produces the expected downstream
+        outcome; delivery-without-effect is a fail, not a pass
+    - id: cert-expiry-tracked
+      assert: "all channel credentials/certs carry tracked expiry; none are
+        within the expiry grace window at cutover"
+  assertion_source: "domain_pack://parallel-run-assertions"   # content lives in the pack
+
+# ----------------------------------------------------------------------------
+# 6. ROLLBACK POLICY (whole-migration level)
+# ----------------------------------------------------------------------------
+rollback:
+  strategy: per-wave-reversible                 # each wave is independently reversible
+  max_parallel_regressions_before_halt: 3
+  on_halt: "freeze cutover; retain old estate channel; record in REFLECT"
+
+# ----------------------------------------------------------------------------
+# 7. PIPELINE MAPPING — brownfield mode reuses the engine's standard 7-phase
+#    pipeline (DISCOVER -> DEFINE -> PLAN -> BUILD -> VERIFY -> SHIP ->
+#    REFLECT). The recipe does NOT add engine code; it only declares which
+#    phases carry wave/gate/parallel-run behaviour and how a wave advances.
+# ----------------------------------------------------------------------------
+pipeline:
+  base: standard-7-phase                        # the greenfield default
+  wave_driver: >
+    Each classification wave is one pass of the base pipeline scoped to the
+    wave's assets. DISCOVER/DEFINE ingest the wave's assets; BUILD migrates
+    them; VERIFY runs the parallel-run invariants; the reconciliation gate
+    (section 3) gates wave advance; SHIP/REFLECT record the wave outcome.
+  advance_rule: "a wave advances only when its reconciliation gate passes"
+
+# ----------------------------------------------------------------------------
+# 8. DOMAIN-PACK CONTRACT (summary — full contract in recipes/DOMAIN_PACK_CONTRACT.md)
+# ----------------------------------------------------------------------------
+domain_pack_contract:
+  loading: "existing skills_dir override (SKILLS_DIR env / config paths.skills_dir)"
+  provides:
+    - "asset-class definitions (simple/medium/complex or the pack's vocabulary)"
+    - "reconciliation assertions (the message-level checks the gate runs)"
+    - "parallel-run assertion content (the invariants' concrete definitions)"
+    - "per-asset pre-migration gate (the pack's own checklist, e.g. an N-question gate)"
+    - "document/message + downstream-outcome semantics"
+  never_in_recipe: "any platform, protocol, document, partner or vendor name"

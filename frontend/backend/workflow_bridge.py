@@ -164,6 +164,7 @@ class WorkflowBridge:
         self._spec_text = ""
         self._context_folder = ""
         self._arckit_artifacts: list[str] = []
+        self._run_mode = ""
         self._interrupt_counts: dict[str, int] = {}  # Track interrupt index per phase
         self._thread_id: str | None = self._load_persisted_inputs().get("_thread_id")
         self._checkpointer = None
@@ -210,6 +211,7 @@ class WorkflowBridge:
                 "_context_folder": self._context_folder,
                 "_spec_text": self._spec_text,
                 "_arckit_artifacts": self._arckit_artifacts,
+                "_run_mode": self._run_mode,
             }
             with open(self._user_inputs_path, "w") as f:
                 json.dump(payload, f)
@@ -343,6 +345,7 @@ class WorkflowBridge:
         self._context_folder = persisted.get("_context_folder", "")
         self._spec_text = persisted.get("_spec_text", "")
         self._arckit_artifacts = list(persisted.get("_arckit_artifacts", []))
+        self._run_mode = persisted.get("_run_mode", "")
         # Note: status is left as-is (idle) here — run_real() will set it to
         # "running" after passing its own guard.  Setting it here would trip
         # the `if self.status == "running": return` guard in run_real() and
@@ -975,6 +978,7 @@ class WorkflowBridge:
             spec_text=self._spec_text,
             context_folder=self._context_folder,
             arckit_artifacts=self._arckit_artifacts,
+            run_mode=self._run_mode,
         )
 
         # ── Skill progress: nodes emit via get_stream_writer() on the
@@ -1015,6 +1019,7 @@ class WorkflowBridge:
                         "project_name",
                         "project_description",
                         "context_folder",
+                        "run_mode",
                     ):
                         if not data.get(key):
                             fallback = getattr(self, "_" + key, "") or ""
@@ -1401,6 +1406,7 @@ class WorkflowBridge:
         spec_text,
         context_folder,
         arckit_artifacts=None,
+        run_mode: str = "",
     ):
         """Build state via shared executor — identical to what CLI uses.
 
@@ -1414,6 +1420,7 @@ class WorkflowBridge:
             project_name=project_name,
             context_folder=context_folder,
             arckit_artifacts=arckit_artifacts,
+            run_mode=run_mode,
         )
         # Force HIL: override any config defaults so nodes hit interrupt() gates
         state["auto_approve_override"] = False

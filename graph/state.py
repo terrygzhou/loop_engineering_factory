@@ -53,6 +53,14 @@ class WorkflowState(TypedDict):
     context_folder: str
     # ── DISCOVER: explicit ArcKit artefact list (EYW-171 input, Option 1+2) ──
     arckit_artifacts: list[str]
+    # ── Run-mode / recipe selection seam (EYW-458) ──
+    # Optional recipe (run-mode) a run opts into; selects which
+    # recipes/*.yaml shape drives wave/gate/cutover behaviour.
+    # Empty/absent = implicit greenfield single-pipeline default.
+    run_mode: str
+    # Resolved recipe shape the engine was handed for this run (absent when
+    # no recipe selected -> greenfield default is byte-identical).
+    recipe: Dict[str, Any]
     error: Optional[str]
 
     # ── B-010: Architecture diagrams ──
@@ -125,6 +133,7 @@ INPUT_ONLY_KEYS: frozenset[str] = frozenset({
     "force_hil",
     "auto_approve_override",
     "arckit_artifacts",
+    "run_mode",
     "trace_id",
     "cycle_id",
     "config_version",

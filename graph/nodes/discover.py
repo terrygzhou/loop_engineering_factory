@@ -160,6 +160,11 @@ async def discover_node(state: dict) -> dict:
                         "label": "ArcKit artefact paths (one per line, optional)",
                         "required": False,
                     },
+                    {
+                        "key": "run_mode",
+                        "label": "Run mode / recipe (e.g. brownfield-migration; empty = greenfield)",
+                        "required": False,
+                    },
                 ],
             }
         )
@@ -198,6 +203,25 @@ async def discover_node(state: dict) -> dict:
         project_description = state.get("project_description", "")
         context_folder = state.get("context_folder", "")
 
+    # ── Run-mode / recipe selection seam (EYW-458) ──
+    # A run can opt into a recipe (run-mode field); an empty/absent value
+    # leaves the greenfield default in place (byte-identical path). The
+    # selected recipe shape is resolved here and written to state so it is
+    # carried to later nodes. No new engine logic — only the *shape* is
+    # declared; content lives in the project's domain pack.
+    run_mode = str(state.get("run_mode") or "").strip()
+    recipe_shape: dict = {}
+    if run_mode:
+        try:
+            from config.recipe_loader import select_recipe, RecipeError
+
+            _recipe = select_recipe(run_mode, recipes_dir=_cfg.paths.recipes_dir)
+            if _recipe is not None:
+                recipe_shape = _recipe.shape_summary()
+        except RecipeError as e:  # a named-but-broken recipe: surface, don't crash the run
+            logging.getLogger("discover").warning("recipe selection failed for %r: %s", run_mode, e)
+            recipe_shape = {}
+
     # ── Derive project_folder ──
     project_folder = state.get("project_folder", "")
     if not project_folder:
@@ -226,6 +250,8 @@ async def discover_node(state: dict) -> dict:
                 "next_phase": "DEFINE",
                 "discover_setup_done": True,
                 "artifacts": {"improve_telemetry": json.dumps(telemetry, indent=2)},
+                "run_mode": run_mode,
+                "recipe": recipe_shape,
             }
 
     # ── Create project directories ──
@@ -435,6 +461,8 @@ async def discover_node(state: dict) -> dict:
         "next_phase": "DEFINE",
         "diagrams": {},
         "diagram_status": "pending",
+        "run_mode": run_mode,
+        "recipe": recipe_shape,
     }
     if arckit_files:
         # Persist the active explicit list so later phases / resume runs see

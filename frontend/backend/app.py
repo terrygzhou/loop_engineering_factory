@@ -57,6 +57,8 @@ class StartRequest(BaseModel):
     auto_approve: Optional[bool] = None  # None = use config.yaml default
     # arckit-web-ingestion: explicit ArcKit artefact paths (container-visible); empty = glob discovery of context_folder remains the default.
     arckit_artifacts: list[str] = []
+    # EYW-458: run-mode / recipe selection; empty = implicit greenfield default.
+    run_mode: str = ""
 
 
 class WorkflowResponse(BaseModel):
@@ -210,6 +212,7 @@ async def start_workflow(req: StartRequest):
     bridge._project_name = req.project_name
     bridge._context_folder = req.context_folder
     bridge._arckit_artifacts = list(req.arckit_artifacts)
+    bridge._run_mode = req.run_mode
     bridge._aborted = False
     # auto_approve defaults from config.yaml; Web UI may override via StartRequest
     if req.auto_approve is not None:

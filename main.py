@@ -49,6 +49,12 @@ def parse_args():
         action="store_true",
         help="Improve a previously deployed product (read live.json, skip interview)",
     )
+    parser.add_argument(
+        "--mode",
+        type=str,
+        default="",
+        help="Run mode / recipe to opt into (e.g. brownfield-migration); empty = greenfield default",
+    )
     return parser.parse_args()
 
 
@@ -114,6 +120,7 @@ def main():
         context_folder=context,
         auto_approve=args.auto_approve,
         improve_mode=args.improve,
+        run_mode=args.mode,
         force_interactive=args.interactive,
     )
 

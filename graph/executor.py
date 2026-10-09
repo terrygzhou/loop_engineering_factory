@@ -134,6 +134,7 @@ def build_executor_state(
     context_folder: str = "",
     improve_mode: bool = False,
     arckit_artifacts: list[str] | None = None,
+    run_mode: str = "",
 ) -> WorkflowState:
     """Build initial WorkflowState. Skill registry is lazy-loaded per-node via build_skill_registry()."""
     skip_discover = not bool(context_folder) and not improve_mode
@@ -165,6 +166,8 @@ def build_executor_state(
         skip_discover=skip_discover,
         context_folder=context_folder,
         arckit_artifacts=[str(x) for x in (arckit_artifacts or [])],
+        run_mode=str(run_mode or "").strip(),
+        recipe={},
         human_approval_required=False,
         improve_mode=improve_mode,
         diagrams={},
@@ -234,6 +237,7 @@ class WorkflowRunner:
         context_folder: str = "",
         auto_approve: bool = False,
         improve_mode: bool = False,
+        run_mode: str = "",
         force_interactive: bool = False,
     ):
         """Run the workflow synchronously with observability instrumentation."""
@@ -252,6 +256,7 @@ class WorkflowRunner:
             project_name=project_name,
             context_folder=context_folder,
             improve_mode=improve_mode,
+            run_mode=run_mode,
         )
         state["auto_approve_override"] = auto_approve
         if auto_approve:

@@ -234,17 +234,17 @@ def test_deleted_dead_keys_gone_from_schema():
 
 
 def test_schema_key_count_shrunk():
-    """After the trim the schema is 29 keys (41 - 12 deleted)."""
+    """After the trim the schema is 31 keys (41 - 12 deleted + 2 EYW-458 recipe keys)."""
     from graph.state import WorkflowState
 
-    assert len(WorkflowState.__annotations__) == 29
+    assert len(WorkflowState.__annotations__) == 31
 
 
 @pytest.mark.parametrize(
     "input_only_key",
     [
         "skip_discover", "improve_mode", "force_hil", "auto_approve_override",
-        "arckit_artifacts", "trace_id", "cycle_id", "config_version",
+        "arckit_artifacts", "run_mode", "trace_id", "cycle_id", "config_version",
     ],
 )
 def test_input_only_keys_present(input_only_key):
