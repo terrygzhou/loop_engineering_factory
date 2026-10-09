@@ -100,3 +100,6 @@ langgraph-state-machine.md
 
 # local git worktrees (sdd/spec-conformance etc.) — do not lint/test these
 .worktrees/
+
+# ArcKit session memory (auto-generated)
+.arckit/
