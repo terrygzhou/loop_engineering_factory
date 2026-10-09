@@ -134,7 +134,7 @@ The ArcKit pre-scan runs in **every interactive run** (arckit-web-ingestion): va
 
 Two environmental conditions in the sandboxed agent env make a full `pytest tests/ -q` fail that are **not** code regressions; both pass in a normal CI environment:
 
-1. **`asyncio.to_thread` event-loop-wakeup hang.** In this sandbox a worker thread can run to completion, but the awaiting event loop never wakes, so `asyncio.to_thread(...)` never resumes. Proven with a 3-line repro independent of this repo (worker prints START/END, main never prints its `to_thread` line; `EXIT=124` on timeout). It affects any test that drives a real (non-mocked) blocking-IO path: `asyncio.to_thread` (DISCOVER LLM calls, `tools/llm.py`) and `aiosqlite` (`graph/checkpointer.py`). ~7 files hang: `test_bridge_custom_events`, `test_checkpointer`, `test_discover_arckit`, `test_runner`, `test_runner_hil_loop`, `test_ui_bridge`, `test_w3_behavioral`. Run files **individually** with a `timeout` in this env; tests that monkeypatch the LLM/checkpointer (e.g. `test_discover.py`, `test_verify_acceptance.py`) pass because they avoid the real path.
+`test_w3_behavioral`, `test_mcp_adapter` (LangGraph `astream` + sync nodes hit the same flake)
 
 2. **Socket bind blocked.** `socket.socket()`/bind raises `PermissionError: [Errno 1] Operation not permitted` in the sandbox, so the 9 socket-dependent `tests/test_health.py` tests fail (the other 10 pass). `service/health.py` / `test_health.py` are untouched by the recent changes; these pass in CI.
 
