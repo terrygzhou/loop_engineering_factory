@@ -102,3 +102,6 @@ langgraph-state-machine.md
 
 # ArcKit session memory (auto-generated)
 .arckit/
+
+# GloryEV build source (generated; not part of the LEF feature)
+gloryev_build_source/

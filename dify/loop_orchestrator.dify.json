@@ -1,0 +1,21 @@
+{
+  "_comment": "PLACEHOLDER — replace with a real Dify export (App -> Import). See dify/README.md. The exported workflow drives LEF over MCP (lef_run/lef_resume) and hosts the BUILD-report Code-node whose body is the git-tracked source of truth at dify/nodes/build_report_code.py.",
+  "kind": "app",
+  "version": "placeholder",
+  "workflow": {
+    "name": "Loop Factory Lite",
+    "description": "Dify orchestrator for the Loop Engineering Factory (EYW-494 Option D). Stateless; durable state lives in the LEF checkpointer.",
+    "tools": [
+      {"type": "mcp", "name": "lef_run", "endpoint": "http://<lef-mcp-host>:8003", "auth_env": "LEF_MCP_API_KEY"},
+      {"type": "mcp", "name": "lef_resume", "endpoint": "http://<lef-mcp-host>:8003", "auth_env": "LEF_MCP_API_KEY"}
+    ],
+    "nodes": [
+      {
+        "id": "build_report",
+        "type": "code",
+        "note": "Paste the body of dify/nodes/build_report_code.py into this Code-node."
+      }
+    ],
+    "shared_schema": "schemas/build_report.json"
+  }
+}
