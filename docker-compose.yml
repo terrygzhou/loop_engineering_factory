@@ -268,6 +268,37 @@ services:
       - loop_factory_default
       - grafana-stack_observability
 
+  # ── LEF MCP server (EYW-494 Option D) ───────────────────────────
+  # FastMCP (lef_run / lef_resume) over graph.runner, internal-only and
+  # API-key-gated (LEF_MCP_API_KEY, fail-closed). Shares the build_data
+  # volume with `loop` so MCP-driven runs use the same durable
+  # checkpoints.db (CHECKPOINT_DB env). Dify's `lef-mcp` provider
+  # points at http://lef-mcp:8003/mcp with Bearer $LEF_MCP_API_KEY.
+  lef-mcp:
+    build: .
+    command: python3 -m service.mcp.server --host 0.0.0.0 --port 8003
+    ports:
+      - "8003:8003" # host reachability for the Dify console stack (same host);
+                    # Dify's MCP client connects server-side from its own container,
+                    # which reaches this via the host's docker bridge IP (172.17.0.1)
+    environment:
+      - LEF_MCP_API_KEY=${LEF_MCP_API_KEY}
+      - CHECKPOINT_DB=/app/build/checkpoints.db
+      - PYTHONPATH=/app
+      - LOG_LEVEL=info
+    volumes:
+      - build_data:/app/build
+    depends_on:
+      - loop
+    restart: unless-stopped
+    networks:
+      - loop_factory_network
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 512M
+
 # Compose project name — promtail filters on "loop_factory-loop-1", so the
 # project MUST be named loop_factory for the loop container's logs to reach
 # Loki (W1). Without this, compose derives the name from the directory
