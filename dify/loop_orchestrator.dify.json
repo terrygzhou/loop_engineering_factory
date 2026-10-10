@@ -44,7 +44,7 @@
               },
               {
                 "variable": "resume",
-                "type": "switch",
+                "type": "checkbox",
                 "label": "Resume an existing paused run?",
                 "required": false,
                 "description": "true → the workflow drives lef_resume(checkpoint_id=run_id, answers=payload_json parsed as answers) instead of lef_run."
@@ -239,5 +239,5 @@
     "conversation_variables": []
   },
   "version": "0.2.0",
-  "_note": "Dify 1.17 import target. Two caveats on first import: (1) the lef-mcp MCP provider must be registered in Dify (Integrations → Tools → MCP → Add MCP Server (HTTP); identifier 'lef-mcp'). On this instance it was registered 2026-10-10 pointing at http://172.17.0.1:8003/mcp (the lef-mcp compose service, gated by LEF_MCP_API_KEY in .env) — provider name 'LEF', identifier 'lef-mcp', tools lef_run/lef_resume resolve. Re-register/re-point if the host IP changes. (2) The build_report Code-node body is the self-contained variant — paste it from dify/nodes/build_report_code_standalone.py if Dify truncates or mangles it on import."
+  "_note": "Dify 1.17 import target. Two caveats on first import: (1) the lef-mcp MCP provider must be registered in Dify (Integrations → Tools → MCP → Add MCP Server (HTTP); identifier 'lef-mcp'). On this instance it was registered 2026-10-10 pointing at http://172.17.0.1:8003/mcp (the lef-mcp compose service, gated by LEF_MCP_API_KEY in .env) — provider name 'LEF', identifier 'lef-mcp', tools lef_run/lef_resume resolve. Re-register/re-point if the host IP changes. (2) The build_report Code-node body is the self-contained variant — paste it from dify/nodes/build_report_code_standalone.py if Dify truncates or mangles it on import. (3) start-node input types use the Dify 1.17 VariableEntity enum; the 'resume' toggle is a checkbox (the older 'switch' type was rejected by the 1.17 import validator)."
 }

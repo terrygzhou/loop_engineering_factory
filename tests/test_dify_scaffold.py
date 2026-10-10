@@ -217,3 +217,45 @@ def test_dify_json_embeds_standalone_body():
         "the .dify.json embedded Code-node body has drifted from "
         "dify/nodes/build_report_code_standalone.py — regenerate the export"
     )
+
+
+# ── Start-node input types must be valid Dify 1.17 VariableEntity ──
+# Dify 1.17's VariableEntity enum only accepts these; anything else
+# (e.g. the older "switch" type) makes the DSL import fail with a
+# pydantic validation error. Lock the valid set so a bad type is
+# caught at test time, not at import time.
+VALID_DIFY_VARIABLE_TYPES = {
+    "text-input",
+    "select",
+    "paragraph",
+    "number",
+    "external_data_tool",
+    "file",
+    "file-list",
+    "checkbox",
+    "json_object",
+}
+
+
+def test_start_node_variable_types_are_valid_dify_enum():
+    # Every start-node variable `type` must be a member of the
+    # VariableEntity enum Dify 1.17 accepts — otherwise the DSL won't
+    # import (reproduces the "switch" validation error).
+    import json
+
+    payload = json.loads(DIFY_JSON_PATH.read_text())
+    graph = payload["workflow"]["graph"]
+    if isinstance(graph, str):
+        graph = json.loads(graph)
+    start_nodes = [n for n in graph["nodes"] if n["data"]["type"] == "start"]
+    assert start_nodes, "expected a start node in the workflow graph"
+    offenders = []
+    for node in start_nodes:
+        for var in node["data"].get("variables", []):
+            t = var.get("type")
+            if t not in VALID_DIFY_VARIABLE_TYPES:
+                offenders.append((node.get("id"), var.get("variable"), t))
+    assert not offenders, (
+        f"start-node variable type(s) not in the Dify 1.17 VariableEntity "
+        f"enum: {offenders}"
+    )
