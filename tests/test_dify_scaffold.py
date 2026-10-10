@@ -131,3 +131,87 @@ def test_dify_json_placeholder_exists():
     # A placeholder export file is committed so the orchestrator design is
     # versioned; a real export overwrites it once available.
     assert (DIFY_DIR / "loop_orchestrator.dify.json").is_file()
+
+
+# ── standalone (paste-into-Dify) Code-node body ─────────────────────
+
+STANDALONE_PATH = DIFY_DIR / "nodes" / "build_report_code_standalone.py"
+DIFY_JSON_PATH = DIFY_DIR / "loop_orchestrator.dify.json"
+
+
+def _load_standalone_code() -> str:
+    return STANDALONE_PATH.read_text()
+
+
+def _exec_standalone_main():
+    """Execute the standalone body in an isolated namespace and return main().
+
+    Dify's Code-node sandbox runs the body with no repo access, so this
+    mirrors that: exec the body text as-is and call its ``main``.
+    """
+    namespace: dict = {}
+    exec(compile(_load_standalone_code(), "build_report_code_standalone.py", "exec"), namespace)
+    return namespace["main"]
+
+
+def test_standalone_body_is_self_contained():
+    # The pasted body must not import anything from the repo — Dify's
+    # sandbox cannot resolve `dify.*` or any repo module.
+    src = _load_standalone_code()
+    assert "import dify" not in src
+    assert "from dify" not in src
+    # It defines the Dify Code-node entrypoint `main`.
+    assert "def main(" in src
+
+
+def test_standalone_main_matches_repo_constants():
+    # The inlined constants in the pasted body must equal the repo's
+    # dify/constants.py values — otherwise the two producers diverge.
+    from dify import constants
+
+    ns = {}
+    exec(_load_standalone_code(), ns)
+    assert ns["STATUS_ENUM"] == constants.STATUS_ENUM
+    assert set(ns["REQUIRED_KEYS"]) == constants.REQUIRED_KEYS
+    assert ns["PARTIAL"] == constants.PARTIAL
+
+
+def test_standalone_main_normalises_like_repo_producer():
+    # Behavioural parity with the repo producer: same coercions, same
+    # schema-valid output (minus the repo's `build_report` function name,
+    # which the Dify sandbox exposes as `main`).
+    from dify.nodes.build_report_code import build_report
+
+    main = _exec_standalone_main()
+    cases = [
+        {"status": "pass", "test_results": "42 passed", "files": ["a.py"], "errors": []},
+        {"status": "fail"},
+        {"status": "weird", "files": ["x.py"], "errors": []},
+    ]
+    for raw in cases:
+        repo_out = build_report(dict(raw))
+        standalone_out = main(dict(raw))["manifest"]
+        assert standalone_out == repo_out, f"divergence on input {raw!r}"
+
+
+def test_standalone_main_rejects_missing_status():
+    main = _exec_standalone_main()
+    with pytest.raises(ValueError):
+        main({"test_results": "12 passed"})
+
+
+def test_dify_json_embeds_standalone_body():
+    # The .dify.json workflow must carry the SAME standalone body Dify
+    # hosts, so the git-tracked file is the source of truth for what
+    # Dify runs.
+    import json
+
+    payload = json.loads(DIFY_JSON_PATH.read_text())
+    graph = json.loads(payload["workflow"]["graph"])
+    code_nodes = [n for n in graph["nodes"] if n["data"]["type"] == "code"]
+    assert code_nodes, "expected at least one code node in the workflow graph"
+    embedded = code_nodes[0]["data"]["code"]
+    assert embedded == _load_standalone_code(), (
+        "the .dify.json embedded Code-node body has drifted from "
+        "dify/nodes/build_report_code_standalone.py — regenerate the export"
+    )

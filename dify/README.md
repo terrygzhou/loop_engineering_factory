@@ -10,7 +10,8 @@ state of its own.
 
 | File | Purpose |
 |------|---------|
-| `nodes/build_report_code.py` | The BUILD-report Code-node body. This is the git-tracked source of truth for the code Dify hosts; paste it into Dify's Code-node at build time so the code Dify runs is diffable/reviewable in this repo. |
+| `nodes/build_report_code.py` | The BUILD-report Code-node body (repo variant — imports `dify.constants`). Git-tracked source of truth. |
+| `nodes/build_report_code_standalone.py` | The **pasted-into-Dify** variant: self-contained (no repo imports — Dify's Code-node sandbox can't resolve `dify.*`), with constants inlined. This exact text is what Dify hosts; `tests/test_dify_scaffold.py` pins it against the repo constants + `schemas/build_report.json` so it can't drift. |
 | `constants.py` | Shared `STATUS_ENUM` + `REQUIRED_KEYS` that the Code-node and `schemas/build_report.json` both consume. Pin points the shared-schema CI guard (`tests/test_dify_scaffold.py`). |
 | `loop_orchestrator.dify.json` | Placeholder for the exported Dify workflow. Overwrite with a real export once available (see below). |
 | `README.md` | This file. |
@@ -30,8 +31,13 @@ state of its own.
      `status="paused"` + `interrupt_payload` + `checkpoint_id`
    - `lef_resume(checkpoint_id, answers)` — re-attach to a paused run;
      `UnknownRunError` if no checkpoint, `RunConflictError` on re-targeting
-4. **Paste** the Code-node body from `nodes/build_report_code.py` into the
-   BUILD-report Code-node so Dify runs the same code that this repo tests.
+4. **Import** `loop_orchestrator.dify.json` — it already embeds the
+   standalone Code-node body. If Dify truncates/mangles the Code-node on
+   import, re-paste from `nodes/build_report_code_standalone.py`.
+5. **Register the MCP provider** before the tool nodes will bind:
+   Dify Settings → Model Provider → MCP → add a server named `lef-mcp`
+   pointing at `http://<lef-mcp-host>:8003` with `LEF_MCP_API_KEY`
+   (internal-network-only, fail-closed — see `service/mcp/server.py`).
 
 ## Shared-schema rule (no drift)
 
