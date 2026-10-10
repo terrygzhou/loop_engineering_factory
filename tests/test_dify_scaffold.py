@@ -207,7 +207,9 @@ def test_dify_json_embeds_standalone_body():
     import json
 
     payload = json.loads(DIFY_JSON_PATH.read_text())
-    graph = json.loads(payload["workflow"]["graph"])
+    graph = payload["workflow"]["graph"]
+    if isinstance(graph, str):  # legacy exports encode graph as a JSON string
+        graph = json.loads(graph)
     code_nodes = [n for n in graph["nodes"] if n["data"]["type"] == "code"]
     assert code_nodes, "expected at least one code node in the workflow graph"
     embedded = code_nodes[0]["data"]["code"]
