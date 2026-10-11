@@ -10,12 +10,17 @@ durable state.
 Run (in-container, internal network only):
     python -m service.mcp.server --port 8003
 
-The two MCP tools mirror the adapter methods:
+The three MCP tools mirror the adapter methods:
 
-  * ``lef_run(phase, run_id, payload)``
-  * ``lef_resume(checkpoint_id, answers)``
+  * ``lef_run(phase, run_id, payload)`` — fire-and-forget: returns
+    ``status="running"`` immediately; the pipeline streams in a
+    background task (EYW-559).
+  * ``lef_poll(checkpoint_id)`` — read the in-adapter terminal status
+    of a background run without touching the checkpointer.
+  * ``lef_resume(checkpoint_id, answers)`` — fire-and-forget resume of
+    a paused run; returns ``status="running"`` immediately.
 
-Both return a JSON-serialisable payload (see adapter docstrings).
+All return a JSON-serialisable payload (see adapter docstrings).
 """
 
 from __future__ import annotations
@@ -58,10 +63,13 @@ class _GatedFastMCP:
 
         _check_api_key()
         self._mcp = FastMCP("lef-mcp", instructions=(
-            "LEF workflow execution as MCP tools. Two tools: lef_run "
-            "(start/continue at a phase) and lef_resume (re-attach to a "
-            "paused HIL gate). All durable state is in the LangGraph "
-            "checkpointer; the MCP layer is stateless between calls."
+            "LEF workflow execution as MCP tools. Three tools: lef_run "
+            "(start/continue at a phase; fire-and-forget, returns "
+            "status=running), lef_poll (read the terminal status of a "
+            "background run), lef_resume (re-attach to a paused HIL "
+            "gate; fire-and-forget). All durable state is in the "
+            "LangGraph checkpointer; the MCP layer is stateless between "
+            "calls."
         ))
         self._adapter = _build_adapter()
         self._register_tools()
@@ -76,7 +84,7 @@ class _GatedFastMCP:
             run_id: str,
             payload: Optional[dict] = None,
         ) -> str:
-            """Start or continue a LEF workflow at ``phase``.
+            """Start or continue a LEF workflow at ``phase`` (fire-and-forget).
 
             Args:
                 phase: target phase name (lower-case), e.g. "discover",
@@ -88,11 +96,35 @@ class _GatedFastMCP:
                     Ignored for a resume (use lef_resume instead).
 
             Returns:
-                A JSON string with the WorkflowState payload. If the run
-                paused at an HIL gate, ``status`` is "paused" and
-                ``interrupt_payload`` carries the gate's question.
+                A JSON string with ``status="running"`` and the
+                ``checkpoint_id`` immediately — the pipeline streams in
+                the background so this call cannot exceed the MCP
+                transport's read limit. Poll ``lef_poll(run_id)`` until
+                the terminal status ("completed", "paused", or
+                "failed") is returned; that payload carries the
+                WorkflowState fields (artifacts, loop_counts,
+                verify_status, next_phase, interrupt_payload when
+                paused).
             """
             result = await adapter.lef_run(phase, run_id, payload or {})
+            return json.dumps(result, default=str)
+
+        @mcp.tool()
+        async def lef_poll(checkpoint_id: str) -> str:
+            """Read the status of a background LEF run (no re-streaming).
+
+            Args:
+                checkpoint_id: the run_id returned by lef_run /
+                    accepted by lef_resume.
+
+            Returns:
+                A JSON string with the run's status: "running" (still
+                in flight), "completed" / "paused" / "failed" (terminal
+                — plus the full WorkflowState payload the blocking
+                lef_run would have returned), or "unknown" (this server
+                process has no record of the run).
+            """
+            result = await adapter.lef_poll(checkpoint_id)
             return json.dumps(result, default=str)
 
         @mcp.tool()
@@ -100,7 +132,7 @@ class _GatedFastMCP:
             checkpoint_id: str,
             answers: Optional[dict] = None,
         ) -> str:
-            """Re-attach to a paused run and feed it the HIL answers.
+            """Re-attach to a paused run and feed it the HIL answers (fire-and-forget).
 
             Args:
                 checkpoint_id: the run_id returned by a prior lef_run
@@ -110,9 +142,11 @@ class _GatedFastMCP:
                     reject for ARCH_REVIEW).
 
             Returns:
-                A JSON string with the resumed run's WorkflowState
-                payload. If another gate is reached, status is "paused"
-                again.
+                A JSON string with ``status="running"`` immediately —
+                the resume stream runs in the background. Poll
+                ``lef_poll(checkpoint_id)`` until the terminal status:
+                "completed", a further "paused" (another gate), or
+                "failed".
             """
             result = await adapter.lef_resume(checkpoint_id, answers or {})
             return json.dumps(result, default=str)

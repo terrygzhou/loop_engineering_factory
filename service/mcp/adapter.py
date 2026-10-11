@@ -9,6 +9,19 @@ Exposes LEF workflow execution to MCP clients as two tools:
     ``checkpoint_id`` instead of blocking.
   * ``lef_resume(checkpoint_id, answers)`` — re-attach to a paused run via
     ``Command(resume=...)`` against the existing checkpointer.
+  * ``lef_poll(checkpoint_id)`` — read the adapter's in-memory status
+    registry for a background run without touching the checkpointer.
+
+Fire-and-forget model (EYW-559): Dify's MCP transport has a hard ~300 s
+per-tool-call SSE read limit, but a full DISCOVER→BUILD pipeline is
+LLM-bound and takes far longer than that. ``lef_run`` therefore never
+blocks on the pipeline: it validates the target, hands the stream to a
+``asyncio`` background task on the server's event loop, and returns
+``status="running"`` in milliseconds. The client (a Dify workflow loop
+node, a Paperclip harness, ...) then polls ``lef_poll`` until the
+terminal status (``"completed"``, ``"paused"``, or ``"failed"``) is
+returned. ``lef_resume`` is fire-and-forget in the same way: it
+spawns the resume stream in the background and returns ``"running"``.
 
 Design invariants (design.md):
 - The MCP layer is **stateless between calls.** All durable state is in
@@ -24,8 +37,11 @@ Design invariants (design.md):
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
+import time
+from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
 from langgraph.types import Command
@@ -107,6 +123,24 @@ class _McpEvents(WorkflowEvents):
         self._emit("aborted")
 
 
+
+@dataclass
+class _BackgroundRun:
+    """In-adapter status record for one background MCP run.
+
+    ``status`` vocabulary: ``"running"``, ``"completed"``,
+    ``"paused"``, ``"failed"``. The terminal ``payload`` is the exact
+    dict ``lef_run`` / ``lef_resume`` would have returned had they
+    blocked; ``error`` carries a human-readable failure reason.
+    """
+
+    status: str = "running"
+    payload: Optional[dict] = None
+    error: Optional[str] = None
+    updated_at: float = field(default_factory=time.time)
+    task: Optional[asyncio.Task] = None
+
+
 class LefMcpAdapter:
     """Stateless MCP tool surface over the shared graph runner.
 
@@ -130,6 +164,13 @@ class LefMcpAdapter:
         self.checkpointer = checkpointer
         self.auto_approve = auto_approve
         self._event_sink = event_sink
+        # EYW-559 fire-and-forget registry: run_id -> _BackgroundRun.
+        # The MCP layer stays stateless *with respect to durable workflow
+        # state* (that lives in the checkpointer); the registry only
+        # tracks the in-flight background tasks this adapter process
+        # spawned, so lef_poll can report terminal status without
+        # re-streaming.
+        self._background: dict[str, _BackgroundRun] = {}
 
     # ── tool 1: lef_run ─────────────────────────────────────────────
 
@@ -141,15 +182,23 @@ class LefMcpAdapter:
     ) -> dict:
         """Start or continue a workflow at ``phase``.
 
-        Returns the structured payload the phase node writes to
-        ``WorkflowState`` (artifacts, loop_counts, verify_status,
-        next_phase, error) plus adapter-level fields:
+        EYW-559 fire-and-forget contract: this call validates the target
+        and returns immediately with ``status="running"``; the pipeline
+        itself streams in a background task on the server event loop.
+        Clients get the terminal result (``"completed"``, ``"paused"``,
+        or ``"failed"``) by polling ``lef_poll(checkpoint_id)`` — the
+        polling contract exists because no blocking tool call can stay
+        open long enough for an LLM-bound DISCOVER→BUILD pipeline
+        (Dify's MCP transport enforces a hard ~300 s read limit).
 
-          * ``status``  — ``"completed"`` (run reached the END of the
-            targeted sub-flow) or ``"paused"`` (run paused at an
-            ``interrupt()`` and the client should call ``lef_resume``).
-          * ``checkpoint_id`` — the ``run_id`` / thread id, for a later
-            ``lef_resume``.
+        The terminal ``lef_poll`` payload carries the structured payload
+        the phase node writes to ``WorkflowState`` (artifacts,
+        loop_counts, verify_status, next_phase, error) plus adapter
+        fields:
+
+          * ``status``  — ``"completed"`` or ``"paused"`` (run paused at
+            an ``interrupt()`` — the client should call ``lef_resume``).
+          * ``checkpoint_id`` — the ``run_id`` / thread id.
           * ``interrupt_payload`` — present only when paused.
 
         See design.md § Tool surface for the full field list.
@@ -170,6 +219,74 @@ class LefMcpAdapter:
         # graph from where it left off.
         input_state = dict(payload or {})
 
+        # EYW-559: honor a per-run auto_approve in the initial payload.
+        # The MCP graph is compiled with auto_approve=False (HIL pauses
+        # are the default contract), so the payload carries the override
+        # as state — DISCOVER/ARCH_REVIEW/REFLECT read
+        # state["auto_approve_override"] when it is not None.
+        if isinstance(input_state.get("auto_approve"), bool):
+            input_state["auto_approve_override"] = input_state["auto_approve"]
+
+        # EYW-559: seed the metrics channel for a *new* run. The repo
+        # executor (graph/executor.py) always builds the initial state
+        # with a CycleMetrics object; an MCP fresh run that skipped it
+        # crashes route_phase's state["metrics"] on the first routing
+        # decision after the node that mutates metrics (PLAN).
+        if existing is None and "metrics" not in input_state:
+            from graph.state import CycleMetrics
+
+            input_state["metrics"] = CycleMetrics()
+
+        # EYW-559 fire-and-forget: hand the stream to a background task on
+        # the server event loop and return immediately. A blocking call
+        # here would exceed the client's MCP transport read limit (Dify's
+        # hard ~300 s per tool call) on any LLM-bound pipeline; the
+        # client polls lef_poll for the terminal status instead.
+        entry = self._background.get(run_id)
+        if entry is not None and entry.task is not None and not entry.task.done():
+            return {
+                "status": "running",
+                "checkpoint_id": run_id,
+                "origin": "mcp",
+                "run_id": run_id,
+                "note": "run already in flight; poll lef_poll for the terminal status",
+            }
+
+        self._start_background(phase, run_id, input_state)
+        return {
+            "status": "running",
+            "checkpoint_id": run_id,
+            "origin": "mcp",
+            "run_id": run_id,
+        }
+
+    # ── background streaming (EYW-559) ─────────────────────────────
+
+    def _start_background(
+        self, phase: str, run_id: str, input_state: Optional[dict]
+    ) -> asyncio.Task:
+        """Spawn the run's streaming task and register it for lef_poll."""
+        entry = _BackgroundRun()
+        self._background[run_id] = entry
+        task = asyncio.create_task(
+            self._run_background(phase, run_id, input_state, entry)
+        )
+        entry.task = task
+        return task
+
+    async def _run_background(
+        self,
+        phase: str,
+        run_id: str,
+        input_state: Optional[dict],
+        entry: _BackgroundRun,
+    ) -> None:
+        """Stream the run to a terminal state and record it in ``entry``.
+
+        This is the streaming body that used to live inline in
+        ``lef_run``; it now runs as a task on the server's event loop
+        so the tool call itself returns in milliseconds.
+        """
         events = _McpEvents(run_id, self._event_sink)
         pause_seen: dict[str, Any] = {"value": None}
 
@@ -182,54 +299,123 @@ class LefMcpAdapter:
             pause_seen["value"] = pause
             return None
 
-        completed_state: Optional[dict] = None
-        paused_payload: Optional[dict] = None
+        try:
+            completed_state: Optional[dict] = None
 
-        async for chunk in run_workflow(
-            self.graph,
-            config={"configurable": {"thread_id": run_id}},
-            input_state=input_state or None,
-            input_handler=input_handler,
-            events=events,
-            auto_approve=self.auto_approve,
-        ):
-            completed_state = chunk
+            async for chunk in run_workflow(
+                self.graph,
+                config={"configurable": {"thread_id": run_id}},
+                input_state=input_state or None,
+                input_handler=input_handler,
+                events=events,
+                auto_approve=self.auto_approve,
+            ):
+                completed_state = chunk
 
-        if pause_seen["value"] is not None:
-            # The run reached an HIL gate and we did NOT resume it in this
-            # call — the client must call lef_resume(checkpoint_id, answers).
-            pause = pause_seen["value"]
-            state = pause.state or {}
-            paused_payload = _extract_interrupt_payload(pause)
-            status = "paused"
-            merged = _merge_state(state, completed_state)
+            if pause_seen["value"] is not None:
+                # The run reached an HIL gate and we did NOT resume it —
+                # the client must call lef_resume(checkpoint_id, answers).
+                pause = pause_seen["value"]
+                state = pause.state or {}
+                merged = _merge_state(state, completed_state)
+                entry.payload = {
+                    "status": "paused",
+                    "checkpoint_id": run_id,
+                    "next_phase": merged.get("next_phase"),
+                    "artifacts": merged.get("artifacts", {}),
+                    "loop_counts": (merged.get("artifacts") or {}).get("loop_counts", {}),
+                    "verify_status": (merged.get("artifacts") or {}).get("verify_status"),
+                    "interrupt_payload": _extract_interrupt_payload(pause),
+                    "error": merged.get("error"),
+                    "origin": "mcp",
+                    "run_id": run_id,
+                }
+                entry.status = "paused"
+            else:
+                # Non-gated (or gated-but-resumed-via-runner) completion.
+                # ``completed_state`` is the last *yielded* stream chunk,
+                # which can be stale: ``run_workflow`` re-streams with
+                # input=None after a conditional-edge routing decision
+                # (e.g. BUILD -> BUILD retry), and the last chunk the
+                # client sees before the generator returns can predate the
+                # graph's true final state. Read the checkpointer's own
+                # view (the source of truth) and prefer it over the stream
+                # tail so a terminal lef_poll payload never reports
+                # ``status="completed"`` while ``next_phase`` still points
+                # at an in-flight phase.
+                try:
+                    snapshot = await self.graph.aget_state(
+                        {"configurable": {"thread_id": run_id}}
+                    )
+                    final_values = (
+                        (snapshot.values or {}) if snapshot is not None else {}
+                    )
+                except Exception:  # noqa: BLE001 — fall back to the stream tail
+                    final_values = {}
+                merged = _merge_state(
+                    {"values": final_values}, completed_state or {}
+                )
+                entry.payload = {
+                    "status": "completed",
+                    "checkpoint_id": run_id,
+                    "next_phase": merged.get("next_phase"),
+                    "artifacts": merged.get("artifacts", {}),
+                    "loop_counts": (merged.get("artifacts") or {}).get("loop_counts", {}),
+                    "verify_status": (merged.get("artifacts") or {}).get("verify_status"),
+                    "interrupt_payload": None,
+                    "error": merged.get("error"),
+                    "origin": "mcp",
+                    "run_id": run_id,
+                }
+                entry.status = "completed"
+        except Exception as e:  # noqa: BLE001 — record, never crash the loop
+            entry.status = "failed"
+            entry.error = f"{type(e).__name__}: {e}"
+        finally:
+            entry.updated_at = time.time()
+
+    # ── tool 3: lef_poll (EYW-559) ─────────────────────────────────
+
+    async def lef_poll(self, checkpoint_id: str) -> dict:
+        """Read the in-adapter status of a background run.
+
+        Never touches the checkpointer: the background task itself
+        persists durable state; lef_poll only reports what this adapter
+        process knows. Terminal payloads carry the exact fields a
+        blocking ``lef_run`` would have returned.
+
+        ``status="unknown"`` means this adapter has no record for the
+        run (a different server process, or a restart). The client must
+        NOT treat that as an error in the run itself — the Dify poll
+        loop's break condition targets "completed" only, so unknown
+        keeps the loop polling (bounded at the 120-iteration cap)
+        instead of degrading lef_result to the unknown payload.
+        """
+        if not checkpoint_id:
+            raise ValueError("checkpoint_id is required")
+        entry = self._background.get(checkpoint_id)
+        if entry is None:
             return {
-                "status": status,
-                "checkpoint_id": run_id,
-                "next_phase": merged.get("next_phase"),
-                "artifacts": merged.get("artifacts", {}),
-                "loop_counts": (merged.get("artifacts") or {}).get("loop_counts", {}),
-                "verify_status": (merged.get("artifacts") or {}).get("verify_status"),
-                "interrupt_payload": paused_payload,
-                "error": merged.get("error"),
+                "status": "unknown",
+                "checkpoint_id": checkpoint_id,
+                "note": "no in-adapter record for this run (server restart or a "
+                        "different server process); the run itself may still be "
+                        "trackable via the LEF checkpointer",
                 "origin": "mcp",
-                "run_id": run_id,
+                "run_id": checkpoint_id,
             }
-
-        # Non-gated (or gated-but-resumed-via-runner) completion path.
-        merged = _merge_state(completed_state, completed_state)
-        return {
-            "status": "completed",
-            "checkpoint_id": run_id,
-            "next_phase": merged.get("next_phase"),
-            "artifacts": merged.get("artifacts", {}),
-            "loop_counts": (merged.get("artifacts") or {}).get("loop_counts", {}),
-            "verify_status": (merged.get("artifacts") or {}).get("verify_status"),
-            "interrupt_payload": None,
-            "error": merged.get("error"),
+        out: dict[str, Any] = {
+            "status": entry.status,
+            "checkpoint_id": checkpoint_id,
+            "updated_at": entry.updated_at,
             "origin": "mcp",
-            "run_id": run_id,
+            "run_id": checkpoint_id,
         }
+        if entry.payload is not None:
+            out.update({key: val for key, val in entry.payload.items() if key != "status"})
+        if entry.error is not None:
+            out["error"] = entry.error
+        return out
 
     # ── tool 2: lef_resume ─────────────────────────────────────────
 
@@ -243,6 +429,12 @@ class LefMcpAdapter:
         The checkpointer must already hold a checkpoint for
         ``checkpoint_id``; otherwise this is a typed ``UnknownRunError``
         (Decision 3 — no sentinel string).
+
+        EYW-559: fire-and-forget — the resume stream runs in a
+        background task; this call returns ``status="running"``
+        immediately and the client polls ``lef_poll`` for the terminal
+        result (``"completed"``, a further ``"paused"``, or
+        ``"failed"``).
         """
         if not checkpoint_id:
             raise ValueError("checkpoint_id is required")
@@ -253,60 +445,79 @@ class LefMcpAdapter:
                 f"no saved checkpoint for run_id={checkpoint_id!r}"
             )
 
-        events = _McpEvents(checkpoint_id, self._event_sink)
-        pause_seen: dict[str, Any] = {"value": None}
-
-        async def input_handler(pause: HilPause) -> Any:
-            pause_seen["value"] = pause
-            return None
-
-        # Resume: feed the Command(resume=...) built from the answers.
+        # Build the resume payload up front so a bad answers dict fails
+        # *inside the tool call*, not silently in the background task.
         resume_data, update_data = _resume_payload_from_answers(
             checkpoint_id, answers or {}, self.auto_approve, existing
         )
         current_input = Command(resume=[resume_data], update=update_data)
 
-        completed_state: Optional[dict] = None
-        paused_payload: Optional[dict] = None
+        entry = _BackgroundRun()
+        self._background[checkpoint_id] = entry
 
-        async for chunk in run_workflow(
-            self.graph,
-            config={"configurable": {"thread_id": checkpoint_id}},
-            input_state=current_input,
-            input_handler=input_handler,
-            events=events,
-            auto_approve=self.auto_approve,
-        ):
-            completed_state = chunk
+        async def _resume_stream() -> None:
+            events = _McpEvents(checkpoint_id, self._event_sink)
+            pause_seen: dict[str, Any] = {"value": None}
 
-        if pause_seen["value"] is not None:
-            pause = pause_seen["value"]
-            state = pause.state or {}
-            paused_payload = _extract_interrupt_payload(pause)
-            merged = _merge_state(state, completed_state)
-            return {
-                "status": "paused",
-                "checkpoint_id": checkpoint_id,
-                "next_phase": merged.get("next_phase"),
-                "artifacts": merged.get("artifacts", {}),
-                "loop_counts": (merged.get("artifacts") or {}).get("loop_counts", {}),
-                "verify_status": (merged.get("artifacts") or {}).get("verify_status"),
-                "interrupt_payload": paused_payload,
-                "error": merged.get("error"),
-                "origin": "mcp",
-                "run_id": checkpoint_id,
-            }
+            async def input_handler(pause: HilPause) -> Any:
+                pause_seen["value"] = pause
+                return None
 
-        merged = _merge_state(completed_state, completed_state)
+            try:
+                completed_state: Optional[dict] = None
+
+                async for chunk in run_workflow(
+                    self.graph,
+                    config={"configurable": {"thread_id": checkpoint_id}},
+                    input_state=current_input,
+                    input_handler=input_handler,
+                    events=events,
+                    auto_approve=self.auto_approve,
+                ):
+                    completed_state = chunk
+
+                if pause_seen["value"] is not None:
+                    pause = pause_seen["value"]
+                    state = pause.state or {}
+                    merged = _merge_state(state, completed_state)
+                    entry.payload = {
+                        "status": "paused",
+                        "checkpoint_id": checkpoint_id,
+                        "next_phase": merged.get("next_phase"),
+                        "artifacts": merged.get("artifacts", {}),
+                        "loop_counts": (merged.get("artifacts") or {}).get("loop_counts", {}),
+                        "verify_status": (merged.get("artifacts") or {}).get("verify_status"),
+                        "interrupt_payload": _extract_interrupt_payload(pause),
+                        "error": merged.get("error"),
+                        "origin": "mcp",
+                        "run_id": checkpoint_id,
+                    }
+                    entry.status = "paused"
+                else:
+                    merged = _merge_state(completed_state, completed_state)
+                    entry.payload = {
+                        "status": "completed",
+                        "checkpoint_id": checkpoint_id,
+                        "next_phase": merged.get("next_phase"),
+                        "artifacts": merged.get("artifacts", {}),
+                        "loop_counts": (merged.get("artifacts") or {}).get("loop_counts", {}),
+                        "verify_status": (merged.get("artifacts") or {}).get("verify_status"),
+                        "interrupt_payload": None,
+                        "error": merged.get("error"),
+                        "origin": "mcp",
+                        "run_id": checkpoint_id,
+                    }
+                    entry.status = "completed"
+            except Exception as e:  # noqa: BLE001
+                entry.status = "failed"
+                entry.error = f"{type(e).__name__}: {e}"
+            finally:
+                entry.updated_at = time.time()
+
+        entry.task = asyncio.create_task(_resume_stream())
         return {
-            "status": "completed",
+            "status": "running",
             "checkpoint_id": checkpoint_id,
-            "next_phase": merged.get("next_phase"),
-            "artifacts": merged.get("artifacts", {}),
-            "loop_counts": (merged.get("artifacts") or {}).get("loop_counts", {}),
-            "verify_status": (merged.get("artifacts") or {}).get("verify_status"),
-            "interrupt_payload": None,
-            "error": merged.get("error"),
             "origin": "mcp",
             "run_id": checkpoint_id,
         }

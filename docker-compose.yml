@@ -296,8 +296,30 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "1"
-          memory: 512M
+          cpus: "2"
+          memory: 2G
+    # lef-mcp drives multi-node LLM phases (PLAN = ~6 sequential LLM calls
+    # incl. 4 parallel diagram generations, each holding model responses +
+    # mermaid HTML/PNG artifacts in-process). 512M was insufficient under
+    # concurrent diagram generation and killed the run mid-PLAN
+    # (EYW-559 probe: container restart at 22:01:49Z). Raise to 2G.
+    healthcheck:
+      # EYW-559: probe with an `initialize` handshake (200 + SSE body
+      # carries serverInfo) — the transport requires a session handshake
+      # before any request/notification is accepted (400 "Missing session
+      # ID" otherwise), and a successful initialize is enough to prove the
+      # endpoint is up.
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import json, urllib.request; req = urllib.request.Request('http://localhost:8003/mcp', data=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-03-26', 'capabilities': {}, 'clientInfo': {'name': 'healthcheck', 'version': '0'}}}).encode(), headers={'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'}); out = urllib.request.urlopen(req, timeout=5).read(); assert b'serverInfo' in out, out[:200]"
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
 
 # Compose project name — promtail filters on "loop_factory-loop-1", so the
 # project MUST be named loop_factory for the loop container's logs to reach
