@@ -190,9 +190,6 @@ def docker_daemon_available(timeout: int = 5) -> bool:
     probe must connect. A missing socket or a daemon connection error
     both mean "not available".
     """
-    import os
-    import subprocess
-
     # Honor an explicit DOCKER_HOST (tcp://, unix://, ...) when set.
     docker_host = os.environ.get("DOCKER_HOST", "")
     socket_candidates = [docker_host] if docker_host else []

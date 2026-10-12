@@ -296,7 +296,8 @@ def implement_node(state: BuildSubState) -> BuildSubState:
         # === FILE: === blocks), parse_llm_output yields 0 files and the
         # item hard-fails the retry budget. Re-prompt ONCE, in the same
         # call context, demanding file blocks — no tools, no explanation.
-        if item_code and not parse_llm_output(item_code)[0]:
+        parsed_files = parse_llm_output(item_code)[0] if item_code else []
+        if item_code and not parsed_files:
             retry_task = (
                 "Your previous response contained no === FILE: === blocks, "
                 "so nothing was generated. Do NOT use tools or make any "
@@ -535,9 +536,7 @@ def unit_test_node(state: BuildSubState) -> BuildSubState:
         return state
 
     # Health check
-    import subprocess as sp
-
-    sp.run(["sleep", "5"], timeout=10)
+    subprocess.run(["sleep", "5"], timeout=10)
     from config.loader import config as _cfg
 
     _health_url = _cfg.services.product.url + "/"
@@ -668,9 +667,7 @@ def int_test_node(state: BuildSubState) -> BuildSubState:
         state["errors"] = state["errors"][-bounds.feedback.max_error_entries :]
         return state
 
-    import subprocess as _sp
-
-    _sp.run(["sleep", "5"], timeout=10)
+    subprocess.run(["sleep", "5"], timeout=10)
 
     rc, health_out, _ = _run_command(
         f"curl -s -o /dev/null -w '%{{http_code}}' {_health_url}", timeout=30
@@ -799,9 +796,7 @@ Requirements:
     _svc = resolve_app_service(docker_proj)
 
     try:
-        import subprocess as _sp
-
-        result = _sp.run(
+        result = subprocess.run(
             ["docker", "compose", "exec", "-T", _svc, "python", "-m", "app.seed"],
             capture_output=True,
             text=True,
