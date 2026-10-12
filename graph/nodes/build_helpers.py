@@ -287,7 +287,7 @@ def resolve_app_service(docker_proj: str) -> str:
     return "app"  # default fallback
 
 
-def parse_tasks_to_backlog(tasks_text: str) -> list[dict]:
+def parse_tasks_to_backlog(tasks_text: str, spec_text: str = "") -> list[dict]:
     """Parse task list into backlog items."""
     items, task_num = [], 0
     for line in tasks_text.split("\n"):
@@ -300,7 +300,22 @@ def parse_tasks_to_backlog(tasks_text: str) -> list[dict]:
                 {"id": task_num, "description": desc.strip(), "status": "pending"}
             )
     if not items:
-        items.append({"id": 1, "description": "Implement feature", "status": "pending"})
+        # Robustness (2026-10-12 glo-digital-transform run): a vague
+        # "Implement feature" placeholder causes the local LLM to hallucinate
+        # an agent-tool preamble instead of === FILE: === blocks. Derive
+        # concrete backlog lines from the spec instead.
+        spec_lines = [
+            ln.strip()
+            for ln in spec_text.splitlines()
+            if ln.strip() and not ln.strip().startswith("#")
+        ]
+        if spec_lines:
+            for i, ln in enumerate(spec_lines[:5], start=1):
+                items.append(
+                    {"id": i, "description": ln[:100], "status": "pending"}
+                )
+        else:
+            items.append({"id": 1, "description": "Implement feature", "status": "pending"})
     return items
 
 

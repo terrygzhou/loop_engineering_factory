@@ -150,7 +150,7 @@ def create_backlog_node(state: BuildSubState) -> BuildSubState:
     tasks_text = state["tasks_text"]
     project_folder = state["project_path"]
 
-    backlog_items = parse_tasks_to_backlog(tasks_text)
+    backlog_items = parse_tasks_to_backlog(tasks_text, state["spec_text"])
     build_dir = Path(project_folder) / "build"
     build_dir.mkdir(parents=True, exist_ok=True)
     backlog_path = build_dir / "backlog.md"
@@ -291,6 +291,35 @@ def implement_node(state: BuildSubState) -> BuildSubState:
                 f"Item {item['id']}: implementation LLM call failed (fatal) — "
                 f"no code generated this attempt"
             )
+        # Robustness (2026-10-12 glo-digital-transform run): when the model
+        # hallucinates an agent-tool preamble (OpenHands-style XML instead of
+        # === FILE: === blocks), parse_llm_output yields 0 files and the
+        # item hard-fails the retry budget. Re-prompt ONCE, in the same
+        # call context, demanding file blocks — no tools, no explanation.
+        if item_code and not parse_llm_output(item_code)[0]:
+            retry_task = (
+                "Your previous response contained no === FILE: === blocks, "
+                "so nothing was generated. Do NOT use tools or make any "
+                "comments. Output ONLY complete file blocks now, in exactly "
+                "this format, one block per file:\n"
+                "=== FILE: <relative/path/to/file.py> ===\n"
+                "```python\n...complete file content...\n```\n"
+                f"Task: {item_task}"
+            )
+            retry_result = _invoke_skill(
+                impl_skill["content"], retry_task, impl_context, llm=None
+            )
+            if retry_result:
+                item_code = retry_result
+                writer(
+                    {
+                        "type": "progress",
+                        "phase": "BUILD",
+                        "step": "IMPLEMENT",
+                        "detail": f"  → Item {item['id']}: re-prompted for file blocks; got {len(parse_llm_output(item_code)[0])} file(s)",
+                        "ts": time.time(),
+                    }
+                )
         # Cap to prevent unbounded memory growth
         state["all_generated_code"] = state["all_generated_code"][
             -bounds.artifacts.max_generated_code_entries :
