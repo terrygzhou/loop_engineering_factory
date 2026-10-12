@@ -42,6 +42,24 @@ def mock_time():
         yield
 
 
+@pytest.fixture(autouse=True)
+def restore_tracked_config():
+    """Safety net: snapshot the git-tracked config/config.yaml before each test
+    and restore it after, so any persistence-path side-effect that leaks to the
+    source tree is undone. (Primary isolation is per-test monkeypatch of
+    config.loader._config_path; this fixture is the backstop.)"""
+    import config.loader as loader
+    cfg = loader._config_path
+    if not cfg.exists():
+        yield
+        return
+    before = cfg.read_text()
+    yield
+    after = cfg.read_text()
+    if after != before:
+        cfg.write_text(before)
+
+
 @pytest.fixture
 def tmp_project(tmp_path):
     """Create a temporary project directory with a sample file."""

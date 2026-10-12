@@ -124,14 +124,33 @@ class TestConfigObject:
         assert cfg.paths.project_name == "in-memory-proj"
         assert loader._config_path.read_text() == before, "config.yaml was dirtied by default set_project_name"
 
-    def test_set_project_name_opt_in_persists(self, monkeypatch):
-        """N3: LOF_PERSIST_PROJECT_NAME=1 must still persist to config.yaml."""
+    def test_set_project_name_opt_in_persists(self, tmp_path, monkeypatch):
+        """N3: LOF_PERSIST_PROJECT_NAME=1 persists, but to a *tmp* config file.
+
+        The source-tree config/config.yaml is git-tracked; the persistence
+        path must not dirty it. Redirect _config_path to a tmp file so the
+        write lands somewhere safe, and assert the tracked file is untouched.
+        """
         import config.loader as loader
 
+        tracked = loader._config_path
+        tracked_before = tracked.read_text()
+        tmp_cfg = tmp_path / "config.yaml"
+        tmp_cfg.write_text(tracked_before)
+
+        monkeypatch.setattr(loader, "_config_path", tmp_cfg)
         monkeypatch.setenv("LOF_PERSIST_PROJECT_NAME", "1")
         cfg = loader.Config()
         cfg.set_project_name("persisted-proj")
+
+        # In-memory state updated...
         assert loader._config["paths"]["project_name"] == "persisted-proj"
+        # ...and the write landed in the tmp file...
+        assert "persisted-proj" in tmp_cfg.read_text()
+        # ...NOT the tracked config file.
+        assert tracked.read_text() == tracked_before, (
+            "tracked config.yaml was dirtied by the persistence path"
+        )
 
     def test_set_project_name_rejects_container_path(self):
         from config.loader import Config

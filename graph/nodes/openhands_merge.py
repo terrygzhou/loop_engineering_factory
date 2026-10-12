@@ -189,7 +189,7 @@ def _merge_results(state: dict, parsed: dict) -> dict:
     logger.info(
         "  -> [OPENHANDS] BUILD complete: status=%s, files=%d, errors=%d, retry=%d",
         status,
-        len(parsed["generated_code"]),
+        len(parsed.get("generated_code", [])),
         len(parsed["errors"]),
         loop_counts.get("BUILD", 0),
     )

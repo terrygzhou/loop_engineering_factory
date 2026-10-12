@@ -296,7 +296,13 @@ def build_resume_payload(
 
     if phase == "ARCH_REVIEW":
         approved, feedback = _parse_approval(user_input)
-        return {"approved": approved, "feedback": feedback}, None
+        resume: dict = {"approved": approved, "feedback": feedback}
+        # Forward build_mode (openhands | subgraph) when the HIL form supplied it
+        if isinstance(user_input, dict):
+            bm = user_input.get("build_mode")
+            if bm in ("openhands", "subgraph"):
+                resume["build_mode"] = bm
+        return resume, None
 
     # Generic HIL phase (e.g. REFLECT)
     if isinstance(user_input, dict) and "approved" in user_input:
