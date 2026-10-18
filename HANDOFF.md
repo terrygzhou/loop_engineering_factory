@@ -1,60 +1,36 @@
-# HANDOFF — EYW-494 Option D: LEF MCP adapter + shared build_report.json schema
-
-## Done
-- **Option D committed** (`233952b` on `dify-workflow-incorporation`):
-  `service/mcp/` module (adapter + errors + server), `schemas/build_report.json`,
-  `tests/test_mcp_adapter.py`, `tests/test_build_report_schema.py`.
-  LEF exposes `lef_run` / `lef_resume` MCP tools; Dify orchestrates via MCP
-  client, state stays in LEF checkpointer (durable across the boundary).
-- **Dify scaffold** (this change): `dify/` directory holding the out-of-repo
-  Dify orchestrator's code in git — `nodes/build_report_code.py` (the Code-node
-  body, git-tracked source of truth), `constants.py` (shared `STATUS_ENUM` +
-  `REQUIRED_KEYS`), a placeholder `loop_orchestrator.dify.json`, and a
-  `README.md` (import/MCP-wiring/shared-schema rules). `tests/test_dify_scaffold.py`
-  pins the producer side against `schemas/build_report.json` so the two
-  producers can't diverge. `.gitignore` now excludes the generated
-  `gloryev_build_source/`.
-- **Docs commit** (`aafb0ee`): `test_mcp_adapter.py` added to AGENTS.md
-  sandbox-flake caveats — LangGraph `astream` with sync node functions hits
-  the same `asyncio.to_thread` wake-up flake as the 7 documented hang files.
-  8th affected file; passes in CI.
-
-## Current state
-- Branch: `dify-workflow-incorporation` (pushed to origin)
-- Working tree: 6 untracked test files + `gloryev_build_source/` (not part of
-  this feature; do not commit)
-- Sandbox test gate: `pytest tests/ -q` with 8 `--ignore` files (7 original +
-  `test_mcp_adapter.py`) + 9 `--deselect` health socket tests → green
-
-## Next
-1. ~~Dify side: implement `build_report.json` Code-node + shared constants~~
-   **done** — `dify/` scaffold (Dify Code-node body + shared constants +
-   placeholder export + README) is now git-tracked; `tests/test_dify_scaffold.py`
-   pins the producer against the shared schema. Still out-of-repo: replace
-   `dify/loop_orchestrator.dify.json` with a real Dify export and paste
-   `dify/nodes/build_report_code.py` into the Dify Code-node.
-2. `openspec validate 2026-10-09-dify-loop-factory-migration --strict`.
-3. T-4/T-8: `tests/test_mcp_adapter.py` — 7 tests all pass in CI; the
-   `test_build_report_schema.py::test_dify_producer_side_uses_same_schema_file`
-   CI guard is in the same commit.
+# HANDOFF — gate close-out: docs-prefill test fix + ruff debt (uncommitted)
 
 ## Context
-- `service/mcp/adapter.py` (445 lines): `LefMcpAdapter` — stateless between
-  calls; all durable state in the checkpointer. `_McpEvents(WorkflowEvents)`
-  tags every event `origin="mcp"` + `run_id`.
-- `lef_run`: forward-run; gated phases pause at `interrupt()` → returns
-  `status="paused"` + `interrupt_payload` + `checkpoint_id`.
-- `lef_resume`: re-attach via `Command(resume=...)`; `UnknownRunError` if no
-  checkpoint; `RunConflictError` on re-targeting a completed/paused run.
-- `schemas/build_report.json`: single source of truth for both LEF and the
-  Dify Code-node producer; `tests/test_build_report_schema.py` enforces it.
-- `graph/runner.py`: `run_workflow` is the shared HIL/resume runner used by
-  both CLI/Web-UI and the MCP adapter (no re-implementation of phase logic).
+Branch work around EYW-559 terminal-capture (HEAD ef03393, tree was clean at start).
+Sandbox test gate surfaced ONE real failure; fixed it + cleared pre-existing ruff debt.
 
-## Environment caveats
-- Sandbox `asyncio.to_thread` flake now affects 8 files (was 7).
-  Affected: `test_bridge_custom_events`, `test_checkpointer`,
-  `test_discover_arckit`, `test_runner`, `test_runner_hil_loop`,
-  `test_ui_bridge`, `test_w3_behavioral`, **`test_mcp_adapter`**.
-- `test_health.py` 9 socket tests: sandbox-blocked (pass in CI).
-- All of the above pass in a normal CI environment.
+## Done (all uncommitted — 16 files, do NOT commit docker-compose.yml)
+- tests/test_discover_docs_prefill.py: mock_llm fixture now records ALL calls
+  (captured['calls']); test_arckit_typed_docs_still_skip_interview asserts no
+  DOC-PREFILL call ('You are an expert requirements extractor.' marker), not
+  zero LLM calls — DISCOVER legitimately runs idea-refine/coding-principles/
+  fabric-context calls on every path when skills are registered (stale proxy).
+- ruff debt (pre-existing, 27 findings): 19 F401 unused imports fixed via
+  ruff --fix (14 test files), 2 dead assignments removed (test_arckit_loader
+  test_truncation_limits, test_build_none_degradation), pyproject.toml gained
+  [tool.ruff.lint.per-file-ignores] "tests/*" = ["E402"] (sys.path-insert
+  test convention).
+- docker-compose.yml (loopback 127.0.0.1 port pinning) = SEPARATE concern,
+  NOT part of this change — leave uncommitted.
+
+## Gate evidence
+- pytest (8 sandbox-flake files ignored): 654 passed, 0 failures
+- ruff check .: clean
+- openspec validate 2026-10-09-dify-loop-factory-migration --strict: valid
+- Note: 9 test_health socket tests PASSED this run (socket bind worked),
+  no deselects needed in this env today.
+
+## Next
+1. kb.diff-reviewer verdict PENDING — launched async (model override
+   sglang/Qwen3.8-27B because the agent's pinned deepseek/deepseek-v4-flash
+   is not in the active registry). Review run: sessions/.../274fab81...
+   On OK/OK-with-notes → commit as 2 commits:
+   - fix(tests): docs-prefill ArcKit test — assert no doc-prefill call, not zero LLM calls
+   - chore(lint): clear ruff debt (F401 imports, dead assigns, E402 tests ignore)
+2. Then: git status clean check; update AGENTS.md caveats if health-socket
+   flake confirmed gone (only after 2nd clean observation — don't churn).
