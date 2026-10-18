@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # must first be imported inside that patched context or every later
 # out-of-graph call would hit the real langgraph binding.
 
-from tests.test_arckit_loader import build_tree_a  # noqa: E402
+from tests.test_arckit_loader import build_tree_a
 
 
 def _run(tmp_path, state):
@@ -165,7 +165,6 @@ class TestDiscoverArcKitArtifactList:
 
     @pytest.fixture
     def mock_llm(self, monkeypatch):
-        import graph.nodes.discover  # ensure the module exists before patching
 
         def fake(*args, **kwargs):
             return "[MOCK-LLM]"

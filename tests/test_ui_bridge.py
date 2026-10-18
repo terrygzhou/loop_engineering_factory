@@ -9,7 +9,6 @@ import asyncio
 from pathlib import Path
 from unittest.mock import patch
 
-import pytest
 
 sys_path_hack = Path(__file__).resolve().parent.parent
 import sys
@@ -120,7 +119,6 @@ class TestWriterStreamPlumbing:
     """End-to-end: a node's writer() skill events arrive on the 'custom' stream."""
 
     def test_skill_events_reach_custom_stream(self):
-        import asyncio
         from langgraph.graph import END, START, StateGraph
 
         from graph.ui_bridge import report_skill_completed, report_skill_running

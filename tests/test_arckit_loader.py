@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from tools.arckit_loader import (  # noqa: E402
+from tools.arckit_loader import (
     ArcKitContext,
     load_arckit_artifacts,
     synthesize_interview_notes,
@@ -537,7 +537,7 @@ class TestInterviewSynthesis:
         assert "Zero Lock-In" in notes                 # PRIN
 
     def test_truncation_limits(self):
-        notes = synthesize_interview_notes(self.ctx)
+        synthesize_interview_notes(self.ctx)
         # description capped at 500 (§3.4.1), principles at 1000 (§3.4.5)
         assert len(self.ctx.project_description) <= 500
         assert len(self.ctx.principles) <= 1000

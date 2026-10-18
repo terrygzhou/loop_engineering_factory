@@ -14,7 +14,6 @@ a live OpenHands server. They verify the STATE MACHINE, not LLM content.
 from __future__ import annotations
 
 import json
-import pytest
 from unittest.mock import patch, MagicMock
 
 from graph.state import CycleMetrics
@@ -86,7 +85,8 @@ def test_reflect_terminal_no_llm():
     """REFLECT with LLM=None must set phase=REFLECT and next_phase=END."""
     from graph.nodes.reflect import reflect_node
     from config.loader import config as _cfg
-    import tempfile, os
+    import tempfile
+    import os
 
     s = _base_state(
         "REFLECT",

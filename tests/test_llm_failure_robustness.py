@@ -15,10 +15,8 @@ completes (or its helper falls back) without raising.
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from unittest.mock import MagicMock
 
-import pytest
 
 
 def _base_state(phase: str, **artifacts) -> dict:

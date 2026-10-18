@@ -352,7 +352,6 @@ def test_build_legacy_superapp_scripted_no_cases(tmp_path, monkeypatch):
     from graph.nodes.build_legacy_superapp import _run_superApp_scripted
 
     import json as _json
-    from pathlib import Path as _P
 
     # Create the project dir structure
     project_dir = tmp_path / "proj"

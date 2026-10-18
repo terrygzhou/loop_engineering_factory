@@ -1,7 +1,7 @@
 """Tests for config/guardrails.py — threshold loading, caching, defaults."""
 import sys
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -105,7 +105,7 @@ class TestGetThreshold:
         assert val == 0.5
 
     def test_yaml_value_used_when_present(self, tmp_path):
-        from config.guardrails import get_threshold, _cache, _cache_mtime
+        from config.guardrails import get_threshold
         yaml_path = tmp_path / "guardrails.yaml"
         yaml_path.write_text("quality_thresholds:\n  uat_pass_rate: 0.99\n")
         # Force cache refresh
@@ -163,7 +163,6 @@ class TestResolvePath:
         assert isinstance(path, str)
 
     def test_prefers_module_adjacent_file(self, tmp_path):
-        from config.guardrails import _resolve_path
         mod_file = tmp_path / "guardrails.yaml"
         mod_file.write_text("quality_thresholds: {}\n")
         with patch("pathlib.Path.exists") as mock_exists:

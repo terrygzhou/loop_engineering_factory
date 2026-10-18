@@ -485,7 +485,6 @@ def test_hil_auto_approve_dispatches_on_hil_type_not_counter():
 def test_hil_cli_non_tty_falls_back_to_auto_approve_by_default():
     """_hil_cli on a non-TTY stdin must fall back to auto-approve defaults
     when force_interactive is False (headless/CI fail-safe)."""
-    import sys
     import graph.executor as ex
     from unittest.mock import patch, MagicMock
 

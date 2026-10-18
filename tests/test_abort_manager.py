@@ -15,7 +15,7 @@ sys_path_hack = Path(__file__).resolve().parent.parent
 if str(sys_path_hack) not in sys.path:
     sys.path.insert(0, str(sys_path_hack))
 
-from frontend.backend.abort_manager import AbortManager  # noqa: E402
+from frontend.backend.abort_manager import AbortManager
 
 
 class TestWorkflowIsolation:

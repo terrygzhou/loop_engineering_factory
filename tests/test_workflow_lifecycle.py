@@ -8,7 +8,7 @@ Marked @pytest.mark.integration so it can be skipped with `-m "not integration"`
 """
 
 import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 from graph.edges import route_phase, _forward_paths, VALID_PHASES, END_MARKER
 from graph.state import CycleMetrics

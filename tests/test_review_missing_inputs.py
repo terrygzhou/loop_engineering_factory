@@ -19,7 +19,6 @@ pause, no routing change.
 
 import json
 
-import pytest
 
 from graph.nodes import openhands_build
 from graph.nodes import review as review_module
