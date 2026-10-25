@@ -1,20 +1,34 @@
-# HANDOFF — SOLN OpenSpec change committed (b3017fb)
+# HANDOFF — SOLN intake: full wiring verified + open_items type fix
 
 ## Context
-Branch `dify-workflow-incorporation` @ b3017fb. Issue EYW-703: ArcKit
-SOLN (solution-design) artefact intake review → OpenSpec spec.
+Branch `dify-workflow-incorporation`. Issue EYW-703: ArcKit SOLN artefact
+intake. All T0/T1/T2 code was already in place (prior session); this span
+verified the wiring end-to-end, fixed one spec/impl mismatch, and closed out
+the test gate.
 
 ## Done (this session)
-- Committed `2226a6f` (loopback compose pin) + `c718650` (HANDOFF note).
-- Created + committed `openspec/changes/2026-10-25-arckit-soln-artefact-intake/`
-  (4 files: proposal.md, design.md, tasks.md, specs/arckit-soln-intake/spec.md)
-  as `b3017fb`. `openspec validate --strict` passes.
-- Change scope: register SOLN (+DIAG deferred) in the ArcKit ingestion
-  seam: T0 loader (type+extractor+validate+seed), T1 DISCOVER
-  carry-forward + advisory registration, T2 Phase-2 VERIFY traceability
-  advisory, T3 tests+gate. SOLN NOT in VALUABLE_ARTIFACT_TYPES
-  (advisory-key-list only).
+- Verified SOLN wiring: loader (extractor, validation, W3 handoff) →
+  `ArcKitContext.solution_design` → DISCOVER carry-forward → BUILD prompt
+  → VERIFY advisory.
+- **Fixed `open_items` type mismatch** (design.md spec says `list[str]`,
+  loader returned a single string → `_soln_traceability_advisory`
+  character-by-character iteration bug):
+  - `tools/arckit_loader.py` `_open_items()` now returns `list[str]`
+    (comma-split).
+  - `tests/test_arckit_build_context.py` assertion updated to whole-item.
+- Added 3 VERIFY-advisory tests to `TestSolnExtractor`
+  (unmapped + open-items listing, all-mapped → empty, Partial row → ID).
+- Ticked T0/T1/T2/T3.1/T3.2 in
+  `openspec/changes/2026-10-25-arckit-soln-artefact-intake/tasks.md`.
+  T3.3 (`openspec validate --strict`) still unchecked: CLI unavailable.
 
-## Next
-1. Implement the tasks (T0→T3) against the OpenSpec change.
-2. DIAG ingestion = separate follow-on ticket (Phase 2).
+## Test gate
+- `pytest tests/test_arckit_build_context.py -q` → **20 passed**.
+- `pytest tests/ -q` (with sandbox ignores/deselects) → **716 passed**.
+  2 sandbox-environment failures (`/app/build` read-only fs, HIL runner)
+  are unrelated to SOLN; they pass in normal CI.
+- `ruff check` on modified files → clean.
+
+## Not committed
+All changes are uncommitted in the working tree. Run `git status` to see
+the full diff.
