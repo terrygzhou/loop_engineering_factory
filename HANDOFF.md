@@ -16,7 +16,7 @@ Sandbox test gate surfaced ONE real failure; fixed it + cleared pre-existing ruf
   [tool.ruff.lint.per-file-ignores] "tests/*" = ["E402"] (sys.path-insert
   test convention).
 - docker-compose.yml (loopback 127.0.0.1 port pinning) = SEPARATE concern,
-  NOT part of this change — leave uncommitted.
+  committed standalone as 2226a6f (not part of this gate's test/lint change).
 
 ## Gate evidence
 - pytest (8 sandbox-flake files ignored): 654 passed, 0 failures
