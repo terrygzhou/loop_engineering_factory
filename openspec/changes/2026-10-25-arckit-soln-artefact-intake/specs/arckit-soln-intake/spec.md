@@ -14,7 +14,9 @@ constraints, and External References. A `_validate_parsed` case for
 SOLN SHALL mark a record malformed unless it carries ≥1 PlantUML block
 AND ≥1 traceability row. On a valid record, `ArcKitContext` SHALL seed
 `solution_design` with the extracted dict; on absent or malformed,
-`solution_design` SHALL be `None`.
+`solution_design` SHALL remain the default empty dict (the field type is
+`dict[str, Any]`; empty dict is the absent sentinel — no `None`
+sentinel, no key in `ArcKitContext`).
 
 #### Scenario: Valid SOLN file
 - **WHEN** a context folder holds a valid `ARC-000-SOLN-v1.md` with one
@@ -27,12 +29,14 @@ AND ≥1 traceability row. On a valid record, `ArcKitContext` SHALL seed
 - **WHEN** the SOLN file is a template placeholder with zero PlantUML
   blocks
 - **THEN** `_validate_parsed` marks the record `malformed`;
-  `ctx.solution_design` is `None`; the audit records the error.
+  `ctx.solution_design` remains the default empty dict; the audit
+  records the error.
 
 ### Requirement: DISCOVER carries SOLN forward as an artifact key
 When `ctx.solution_design` is non-empty, DISCOVER SHALL write
 `artifacts["arckit_solution_design"]` (JSON string). When
-`ctx.solution_design` is `None`, the key SHALL be omitted (no sentinel).
+`ctx.solution_design` is the default empty dict, the key SHALL be
+omitted (no sentinel).
 
 #### Scenario: SOLN present
 - **WHEN** DISCOVER auto-population runs and `ctx.solution_design` is

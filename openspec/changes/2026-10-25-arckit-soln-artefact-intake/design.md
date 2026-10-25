@@ -51,17 +51,20 @@ schema-valid.
 
 ## `ArcKitContext` seed
 
-`solution_design: dict | None` — the extracted parsed dict (same
-JSON-string shape as `data_model`, `integration_standards`,
+`solution_design: dict` (default `{}`) — the extracted parsed dict
+(same JSON-string shape as `data_model`, `integration_standards`,
 `security_controls`, `nfr_constraints` in `ArcKitContext`).
-`None` when the type is absent or malformed.
+Remains the default empty dict when the type is absent or malformed
+(no `None` sentinel; the absent case is an empty dict, not a key
+omission — the field is always present on the dataclass).
 
 ## DISCOVER carry-forward
 
 In `graph/nodes/discover.py` auto-populate path (L401-441 region):
 when `ctx.solution_design` is non-empty, write
 `artifacts["arckit_solution_design"] = json.dumps(ctx.solution_design)`.
-Key omitted when `ctx.solution_design is None` (never a sentinel).
+Key omitted when `ctx.solution_design` is the default empty dict
+(never a sentinel).
 
 ## Advisory registration (two seams)
 
@@ -117,9 +120,10 @@ for the LLM to consider, not a machine gate.
 
 ## Byte-identical guarantee
 
-- No SOLN file → `ctx.solution_design is None` →
-  `artifacts["arckit_solution_design"]` not written → advisory keys
-  absent → all prompts byte-identical to pre-change baseline.
+- No SOLN file → `ctx.solution_design` remains the default empty
+  dict → `artifacts["arckit_solution_design"]` not written →
+  advisory keys absent → all prompts byte-identical to pre-change
+  baseline.
 - Existing test contract (`openhands_prompt.py` L74 baseline test:
   "ARCKIT" marker absent when no advisory keys are set) holds.
 
