@@ -29,6 +29,12 @@ the test gate.
   are unrelated to SOLN; they pass in normal CI.
 - `ruff check` on modified files → clean.
 
-## Not committed
-All changes are uncommitted in the working tree. Run `git status` to see
-the full diff.
+## Pushed
+All SOLN work committed + pushed to `origin/dify-workflow-incorporation`:
+- `3ba9391` feat: SOLN intake T0–T2 (loader, carry-forward, BUILD, VERIFY)
+- `9796e52` docs: tick T0–T3.2 in tasks.md
+- `95be5cb` fix: spec/design absent-case contract (`dict` default, not `None`)
+
+## Remaining (T3.3)
+- `openspec validate 2026-10-25-arckit-soln-artefact-intake --strict`
+  — CLI unavailable in agent env; run in CI or locally.
