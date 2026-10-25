@@ -21,6 +21,7 @@ from graph.nodes.verify_review import (
     _build_review_context,
     _collect_source_files,
     _parse_review_result,
+    _soln_traceability_advisory,
     _write_review_report,
 )  # noqa: F401
 from graph.nodes.verify_tooling import _find_venv_python, _run_test_infrastructure  # noqa: F401
@@ -148,6 +149,24 @@ def verify_node(state: dict) -> dict:
 
                 # ── Build review context ──
                 context = _build_review_context(files, spec_text)
+
+                # ── SOLN traceability advisory (arckit-soln-artefact-intake) ──
+                # Advisory LLM-review text only: lists requirements not fully
+                # mapped to design (per-row Status != Mapped + open items).
+                # Emitted only when arckit_solution_design is set; verify_status
+                # semantics (Decision 2) are unchanged. Byte-identical
+                # context when the key is absent.
+                soln_raw = state.get("artifacts", {}).get("arckit_solution_design")
+                if soln_raw:
+                    try:
+                        soln_design = json.loads(soln_raw)
+                    except (TypeError, ValueError):
+                        soln_design = None
+                    advisory = _soln_traceability_advisory(
+                        soln_design if isinstance(soln_design, dict) else {}
+                    )
+                    if advisory:
+                        context += advisory
 
                 # ── Invoke code-review skill ──
                 writer(

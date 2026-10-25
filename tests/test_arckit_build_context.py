@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from graph.nodes.verify_review import _soln_traceability_advisory
 from tools.arckit_loader import load_arckit_artifacts
 
 FIXTURES = Path(__file__).parent / "fixtures" / "arckit"
@@ -205,3 +206,75 @@ class TestMalformedBuildContext:
         assert len(recs) == 1  # recorded, skipped — scan completed
         audit = ctx.audit
         assert any("vision" in e.lower() for e in audit["errors"]), audit["errors"]
+
+
+# ── 1.7 SOLN extractor ────────────────────────────────────────────────────────
+
+
+class TestSolnExtractor:
+    def test_soln_fields_extracted(self):
+        ctx = load_arckit_artifacts(str(FULL_TREE))
+        sd = ctx.solution_design
+        assert sd, "solution_design must be set when a valid SOLN exists"
+        # PlantUML blocks
+        assert len(sd["plantuml_blocks"]) == 2
+        assert "@startuml" in sd["plantuml_blocks"][0]
+        assert "@enduml" in sd["plantuml_blocks"][1]
+        # Design rationale rows
+        assert sd["design_rationale"]
+        assert any(r.get("id") == "DR-1" for r in sd["design_rationale"])
+        assert any(r.get("id") == "DR-2" for r in sd["design_rationale"])
+        # Traceability rows
+        assert sd["traceability"]
+        assert any(r.get("id") == "TR-1" for r in sd["traceability"])
+        # Open items (list per design spec — comma-separated line split)
+        assert "PCI tokenisation integration pending vendor confirmation" in sd["open_items"]
+        # Overview constraints (nested bullets under Key constraints)
+        assert "AU-only data residency" in sd["overview_constraints"]
+        assert "≤ 40 services" in sd["overview_constraints"]
+        # External references
+        assert sd["external_references"]
+        assert any(r.get("filename") == "ext-1" for r in sd["external_references"])
+
+    def test_soln_absent_leaves_unset(self):
+        """When no SOLN file exists, solution_design stays an empty dict."""
+        ctx = load_arckit_artifacts(str(PARTIAL_TREE))
+        assert ctx.solution_design == {}
+        assert "SOLN" not in [r.type for r in ctx.records]
+
+    def test_soln_advisory_lists_unmapped_and_open_items(self):
+        """Fixture SOLN: traceability rows have no Status column (→ unmapped)
+        and one open item — advisory lists both, open item as a whole item
+        (list[str] per design spec, not character-by-character)."""
+        ctx = load_arckit_artifacts(str(FULL_TREE))
+        advisory = _soln_traceability_advisory(ctx.solution_design)
+        assert "TR-1" in advisory
+        assert "TR-2" in advisory
+        assert "unmapped" in advisory
+        assert "- (open item) PCI tokenisation integration pending vendor confirmation" in advisory
+        # The open item must appear once, not 65 single-char lines
+        assert advisory.count("(open item)") == 1
+
+    def test_soln_advisory_all_mapped_no_open_items_is_empty(self):
+        """All rows Mapped and no open items → advisory is empty."""
+        design = {
+            "traceability": [
+                {"id": "TR-1", "status": "Mapped"},
+                {"id": "TR-2", "status": "Mapped"},
+            ],
+            "open_items": [],
+        }
+        assert _soln_traceability_advisory(design) == ""
+
+    def test_soln_advisory_partial_status_listed(self):
+        """A Status: Partial row is listed with its requirement ID."""
+        design = {
+            "traceability": [
+                {"id": "FR-001", "status": "Partial"},
+                {"id": "FR-002", "status": "Mapped"},
+            ],
+            "open_items": [],
+        }
+        advisory = _soln_traceability_advisory(design)
+        assert "FR-001: Partial" in advisory
+        assert "FR-002" not in advisory

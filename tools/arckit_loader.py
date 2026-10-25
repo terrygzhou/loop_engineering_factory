@@ -48,6 +48,7 @@ DISCOVER_TYPES: tuple[str, ...] = (
     "TECH",
     "OASEC",
     "OAA-ADM-lite",
+    "SOLN",
 )
 
 #: Canonical filename: ARC-{PID}-{TYPE}[-{SEQ}]-v{MAJOR}[.{MINOR}].md (§2).
@@ -431,6 +432,10 @@ class ArcKitContext:
     security_controls: dict[str, Any] = dc_field(default_factory=dict)
     #: OAA-ADM-lite vision NFR fields (empty when no valid OAA-ADM-lite)
     nfr_constraints: dict[str, Any] = dc_field(default_factory=dict)
+    #: SOLN solution design: PlantUML blocks, design rationale, requirements
+    #: traceability rows, open items, overview constraints, external
+    #: references (empty when no valid SOLN — advisory, not a valuable type)
+    solution_design: dict[str, Any] = dc_field(default_factory=dict)
     #: §6.4 audit record
     audit: dict[str, Any] = dc_field(default_factory=dict)
     #: (error_code, detail) pairs
@@ -470,6 +475,7 @@ _TYPE_GLOBS: dict[str, tuple[str, ...]] = {
     "DATA": ("projects/*/ARC-*-DATA-v*.md", "ARC-*-DATA-v*.md"),
     "TECH": ("projects/*/ARC-*-TECH-v*.md", "ARC-*-TECH-v*.md"),
     "OASEC": ("projects/*/ARC-*-OASEC-v*.md", "ARC-*-OASEC-v*.md"),
+    "SOLN": ("projects/*/ARC-*-SOLN-v*.md", "ARC-*-SOLN-v*.md"),
 }
 
 #: OAA-ADM-lite has no canonical filename — it is a content-based type: any
@@ -485,6 +491,8 @@ _LITE_FALLBACK_GLOBS: tuple[str, ...] = (
 
 VISION_FENCE_RE = re.compile(r"```ya?ml[ \t]*\n(.*?)```", re.S)
 VISION_SIGNATURE_RE = re.compile(r"^\s*vision\s*:", re.M)
+#: Fenced ```plantuml blocks (SOLN §3.2 views).
+PLANTUML_FENCE_RE = re.compile(r"```plantuml[ \t]*\n(.*?)```", re.S)
 
 
 def discover_artifact_files(root: Path, project_id: str = "") -> dict[str, list[Path]]:
@@ -1312,6 +1320,66 @@ def _extract_oasec(body: str) -> dict[str, Any]:
     }
 
 
+def _plantuml_blocks(text: str) -> list[str]:
+    """All fenced ```plantuml blocks (SOLN §3.2 views), raw content."""
+    return [m.group(1).strip() for m in PLANTUML_FENCE_RE.finditer(text or "")]
+
+
+def _open_items(body: str) -> list[str]:
+    """Items from the `**Unmapped/open items**:` line (comma-separated),
+    or [] when absent. Design spec: `list[str]`."""
+    m = re.search(r"^\*\*Unmapped/open items\*\*:\s*(\S.*)$", body, re.M)
+    if not m:
+        return []
+    return [s.strip() for s in m.group(1).split(",") if s.strip()]
+
+
+def _overview_constraints(overview_body: str) -> list[str]:
+    """Nested bullets under the `**Key constraints and assumptions**:` line
+    in the `## Overview` section."""
+    items: list[str] = []
+    m = re.search(
+        r"^\s*[-*]\s+\*\*Key constraints and assumptions\*\*:\s*$",
+        overview_body,
+        re.M,
+    )
+    if m:
+        rest = overview_body[m.end() :]
+        for line in rest.splitlines():
+            nm = re.match(r"^\s+[-*]\s+(.*)$", line)
+            if nm:
+                item = nm.group(1).strip()
+                if item and not _is_placeholder(item):
+                    items.append(item)
+    return items
+
+
+def _extract_soln(body: str) -> dict[str, Any]:
+    """SOLN (Solution Design, UML 2.5.1/PlantUML): PlantUML view blocks,
+    Design Rationale rows, Requirements Traceability rows, open items,
+    overview constraints, external references."""
+    sections = split_sections(body)
+    dc = _doc_control(sections)
+    ov = find_section(sections, "overview") or ""
+    return {
+        "document_id": dc.get("document id", ""),
+        "status": dc.get("status", ""),
+        "owner": dc.get("owner", ""),
+        "plantuml_blocks": _plantuml_blocks(body),
+        "design_rationale": table_to_rows(
+            find_section(sections, "design rationale") or ""
+        ),
+        "traceability": table_to_rows(
+            find_section(sections, "requirements traceability") or ""
+        ),
+        "open_items": _open_items(body),
+        "overview_constraints": _overview_constraints(ov),
+        "external_references": table_to_rows(
+            find_section(sections, "external references") or ""
+        ),
+    }
+
+
 def _vision_yaml_blocks(text: str) -> list[str]:
     """Fenced ```yaml blocks whose top-level key is ``vision:`` (the
     OAA-ADM-lite signature)."""
@@ -1399,6 +1467,7 @@ _EXTRACTORS = {
     "TECH": _extract_tech,
     "OASEC": _extract_oasec,
     "OAA-ADM-lite": _extract_oaalite,
+    "SOLN": _extract_soln,
 }
 
 
@@ -1504,6 +1573,11 @@ def _validate_parsed(
                 "vision.scope.use_cases must be a non-empty list "
                 "(OAA-ADM-lite signature)"
             )
+    elif type_code == "SOLN":
+        if not parsed.get("plantuml_blocks"):
+            problems.append("no PlantUML view blocks found (SOLN required)")
+        if not parsed.get("traceability"):
+            problems.append("no Requirements Traceability rows found (SOLN required)")
     for p in problems:
         record.errors.append(f"SCHEMA_VALIDATION_FAILED: {p}")
     record.schema_valid = not problems
@@ -1811,6 +1885,7 @@ def load_arckit_artifacts(
         tech,
         oasec,
         oaalite,
+        soln,
     ) = (parsed_by_type[t] for t in DISCOVER_TYPES)
 
     # project_name: ADMP Document Control → REQ (DC or H1) → directory slug
@@ -1982,6 +2057,25 @@ def load_arckit_artifacts(
             if oaalite.get(k) not in (None, "", [])
         }
         ctx.nfr_constraints = nfr
+
+    # W3 SOLN advisory handoff (arckit-soln-artefact-intake): seed
+    # ctx.solution_design only when SOLN content is present — keys are
+    # omitted rather than sentinelled when empty.
+    if soln:
+        sd = {
+            k: soln[k]
+            for k in (
+                "plantuml_blocks",
+                "design_rationale",
+                "traceability",
+                "open_items",
+                "overview_constraints",
+                "external_references",
+            )
+            if soln.get(k) not in (None, "", [])
+        }
+        if sd:
+            ctx.solution_design = sd
 
     ctx.audit = _build_audit(ctx)
     return ctx

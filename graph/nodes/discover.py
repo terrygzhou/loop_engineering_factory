@@ -435,6 +435,13 @@ async def discover_node(state: dict) -> dict:
             artifacts["arckit_nfr_constraints"] = json.dumps(
                 arckit_ctx.nfr_constraints, indent=2
             )
+        # SOLN solution design handoff (arckit-soln-artefact-intake):
+        # written only when a valid SOLN artefact is present; absent types
+        # leave the key unset (never sentinel values).
+        if arckit_ctx.solution_design:
+            artifacts["arckit_solution_design"] = json.dumps(
+                arckit_ctx.solution_design, indent=2
+            )
 
     audit.log_node_output(
         "DISCOVER",
