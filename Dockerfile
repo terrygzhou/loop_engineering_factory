@@ -3,6 +3,12 @@ FROM python:3.12-slim AS builder
 
 WORKDIR /app
 
+# Optional corporate CA certs (e.g. Zscaler TLS inspection): drop *.crt files
+# into certs/ (gitignored). Empty folder = no-op.
+COPY certs/ /usr/local/share/ca-certificates/
+RUN update-ca-certificates
+ENV PIP_CERT=/etc/ssl/certs/ca-certificates.crt
+
 # Install Python dependencies (orchestrator + frontend)
 COPY requirements.txt ./
 COPY frontend/requirements.txt frontend-requirements.txt
@@ -11,6 +17,14 @@ RUN pip install --no-cache-dir -r requirements.txt -r frontend-requirements.txt 
 
 # ─── Stage 2: Runtime — Python + nginx ─────────────────────────
 FROM python:3.12-slim
+
+# Optional corporate CA certs — same as builder stage
+COPY certs/ /usr/local/share/ca-certificates/
+RUN update-ca-certificates
+ENV PIP_CERT=/etc/ssl/certs/ca-certificates.crt \
+    REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt \
+    SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt \
+    NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
 
 # Install nginx + Docker CLI
 RUN apt-get update && apt-get install -y --no-install-recommends nginx \
