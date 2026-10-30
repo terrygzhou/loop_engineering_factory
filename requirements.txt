@@ -12,6 +12,7 @@ rich>=13.0
 chromadb>=0.6.0
 playwright>=1.0.0
 httpx>=0.28.0
+pytest>=8.0  # VERIFY runs generated projects' pytest-based acceptance tests in this image
 
 # Observability
 opentelemetry-sdk

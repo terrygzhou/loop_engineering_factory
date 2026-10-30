@@ -138,7 +138,9 @@ def check_installability(
     # package root to put on sys.path is the "src" dir. For a flat layout the
     # top-level is the dir itself and the root is the project dir.
     top_level = pkg_dir.name
-    sys_path_root = str(pkg_dir.parent)
+    # Absolute: the probe runs with cwd=project_path, so a relative root
+    # (LF's default ./output/<proj>) would resolve twice and miss the package.
+    sys_path_root = str(pkg_dir.parent.resolve())
 
     py = _python_bin(project_path, python_bin)
     result["python"] = py

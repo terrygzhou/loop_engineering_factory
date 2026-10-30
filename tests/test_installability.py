@@ -57,6 +57,15 @@ def test_flat_layout_passes(tmp_path):
     assert result["layout"] == "flat"
 
 
+def test_relative_project_path_passes(tmp_path, monkeypatch):
+    # LF passes project_path relative (./output/<proj>) and the probe runs
+    # with cwd=project_path, so a relative sys.path root resolved twice.
+    proj = _make_pkg_project(tmp_path / "proj")
+    monkeypatch.chdir(proj.parent)
+    result = check_installability("./proj", python_bin=None)
+    assert result["ok"] is True, result
+
+
 def test_no_package_dir_fails(tmp_path):
     # Only pyproject, no actual package dir.
     (tmp_path / "pyproject.toml").write_text(
