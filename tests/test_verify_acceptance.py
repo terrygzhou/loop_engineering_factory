@@ -244,6 +244,22 @@ def test_redirection_rejected():
     assert "metacharacters" in reason
 
 
+def test_quoted_metacharacters_allowed():
+    # Checks run with shell=False, so ; ( ) inside a quoted argument are
+    # plain text. DEFINE routinely emits python -c checks like this one.
+    check = "python -c \"import sys; print('OK')\""
+    argv, reason = _validate(check)
+    assert reason == ""
+    assert argv == ["python", "-c", "import sys; print('OK')"]
+
+
+def test_unquoted_chaining_still_rejected():
+    for check in ("pytest -q; id", "pytest -q && id", "pytest $(id)", "pytest | cat"):
+        argv, reason = _validate(check)
+        assert argv is None, check
+        assert "metacharacters" in reason, (check, reason)
+
+
 def test_legitimate_check_still_validates():
     argv, reason = _validate("pytest -q")
     assert reason == ""

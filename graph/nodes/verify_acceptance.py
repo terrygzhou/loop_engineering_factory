@@ -43,6 +43,26 @@ _ALLOWED_CHECK_BINARIES = frozenset(
 # substitution / redirection. None of these may appear in a check
 # string.
 _SHELL_META_RE = re.compile(r"[|&;`$()<>]|\n|\r")
+_SHELL_META_CHARS = "|&;`$()<>"
+
+
+def _has_unquoted_shell_meta(check: str) -> bool:
+    """True if a metacharacter appears outside quotes (or a newline anywhere).
+
+    Checks run with shell=False, so metacharacters inside a quoted argument
+    (``python -c "import x; print(1)"``) are plain text; only unquoted ones
+    signal an attempt at chaining / substitution / redirection.
+    """
+    if "\n" in check or "\r" in check:
+        return True
+    lex = shlex.shlex(check, posix=True, punctuation_chars=_SHELL_META_CHARS)
+    lex.whitespace_split = True
+    try:
+        tokens = list(lex)
+    except ValueError:
+        # Unbalanced quotes: fall back to the strict whole-string check.
+        return bool(_SHELL_META_RE.search(check))
+    return any(t and set(t) <= set(_SHELL_META_CHARS) for t in tokens)
 
 
 def _validate_check_command(check: str) -> tuple[list[str] | None, str]:
@@ -51,7 +71,7 @@ def _validate_check_command(check: str) -> tuple[list[str] | None, str]:
     Returns (argv, "") on success, or (None, reason) when the command
     is rejected (not executed; caller records a failure).
     """
-    if _SHELL_META_RE.search(check):
+    if _has_unquoted_shell_meta(check):
         return None, "rejected: shell metacharacters in check"
     try:
         argv = shlex.split(check)
