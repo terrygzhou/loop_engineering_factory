@@ -28,7 +28,7 @@ def _create_conversation(
     prompt: str,
     project_path: str,
     secret_key: str,
-    max_iterations: int = 50,
+    max_iterations: int | None = None,
 ) -> str | None:
     """
     Create a conversation on agent-server v1.30.0.
@@ -41,6 +41,8 @@ def _create_conversation(
     Returns conversation ID or None on failure.
     """
     llm_cfg = config.services.llm
+    if max_iterations is None:
+        max_iterations = config.services.openhands.max_iterations
     # Ensure model has provider prefix for LiteLLM compatibility
     model = llm_cfg.model
     if "/" not in model:

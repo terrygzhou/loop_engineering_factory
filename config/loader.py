@@ -237,6 +237,9 @@ class Config:
             poll_interval: int = int(
                 _resolve(None, _config, "openhands.poll_interval", "5")
             )
+            max_iterations: int = int(
+                _resolve("OH_MAX_ITERATIONS", _config, "openhands.max_iterations", "150")
+            )
             prompt_char_limit: int = int(
                 _resolve(None, _config, "openhands.prompt_char_limit", "16000")
             )
