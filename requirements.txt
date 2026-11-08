@@ -10,6 +10,13 @@ pyyaml>=6.0
 typer>=0.25.0
 rich>=13.0
 chromadb>=0.6.0
+
+# Pins (EYW-777): arize-phoenix -> pandas, chromadb -> numpy. Unpinned, pip
+# backtracks to the 2.1.0 sdist, which cannot build on python:3.12-slim
+# (no C/Fortran toolchain). Pinned to the versions in requirements.lock
+# (cp312 manylinux wheels).
+pandas==3.0.5
+numpy==2.5.2
 playwright>=1.0.0
 httpx>=0.28.0
 
