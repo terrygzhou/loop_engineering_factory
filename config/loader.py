@@ -238,7 +238,9 @@ class Config:
                 _resolve(None, _config, "openhands.poll_interval", "5")
             )
             max_iterations: int = int(
-                _resolve("OH_MAX_ITERATIONS", _config, "openhands.max_iterations", "150")
+                _resolve(
+                    "OH_MAX_ITERATIONS", _config, "openhands.max_iterations", "150"
+                )
             )
             prompt_char_limit: int = int(
                 _resolve(None, _config, "openhands.prompt_char_limit", "16000")
@@ -288,7 +290,9 @@ class Config:
             "./config/skill_sources.yaml",
         )
         update_timeout_s: int = int(
-            _resolve("SKILL_UPDATE_TIMEOUT_S", _config, "skills.update_timeout_s", "120")
+            _resolve(
+                "SKILL_UPDATE_TIMEOUT_S", _config, "skills.update_timeout_s", "120"
+            )
         )
 
     paths = Paths()
@@ -323,6 +327,7 @@ class Config:
         # N3: default is in-memory only (no git-tracked config.yaml mutation);
         # opt-in persistence via LOF_PERSIST_PROJECT_NAME=1.
         import os
+
         if os.environ.get("LOF_PERSIST_PROJECT_NAME") == "1":
             try:
                 _save_yaml(str(_config_path), _config)

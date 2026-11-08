@@ -65,7 +65,12 @@ def _run_test_infrastructure(project_path: str, writer, audit) -> dict:
                 "output": "Timeout after 120s",
             }
         except Exception as e:
-            results["pytest"] = {"failed": 1, "errors": 1, "failures": 1, "output": str(e)}
+            results["pytest"] = {
+                "failed": 1,
+                "errors": 1,
+                "failures": 1,
+                "output": str(e),
+            }
     else:
         results["pytest"] = {"passed": 0, "failed": 0, "output": "No tests found"}
 

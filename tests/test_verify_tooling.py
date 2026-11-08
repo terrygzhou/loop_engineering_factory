@@ -20,7 +20,9 @@ def _project(tmp_path, test_body: str):
 
 
 def _run(project_path):
-    return _run_test_infrastructure(project_path, lambda _e: None, MagicMock())["pytest"]
+    return _run_test_infrastructure(project_path, lambda _e: None, MagicMock())[
+        "pytest"
+    ]
 
 
 def test_failing_suite_reports_failures(tmp_path):
