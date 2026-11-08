@@ -105,3 +105,10 @@ langgraph-state-machine.md
 
 # GloryEV build source (generated; not part of the LEF feature)
 gloryev_build_source/
+
+# Corporate CA certs for Docker builds (machine-specific; see Dockerfile)
+certs/*
+!certs/.gitkeep
+
+# Machine-local compose overrides (LLM endpoint, CA bundle mounts)
+docker-compose.override.yml
