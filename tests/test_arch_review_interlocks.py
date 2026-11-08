@@ -111,9 +111,13 @@ def _write_achg(
     path = d / f"ARC-{pid}-{cid}-v{version}.md"
     path.write_text(
         ACHG_TEMPLATE.format(
-            pid=pid, cid=cid, ver=version,
-            change_type=change_type, priority=priority,
-            summary=summary, decision=decision,
+            pid=pid,
+            cid=cid,
+            ver=version,
+            change_type=change_type,
+            priority=priority,
+            summary=summary,
+            decision=decision,
         )
     )
     return path
@@ -130,9 +134,21 @@ def _archg_tree_with_pending(tmp_path):
 
 class TestAchGScanner:
     def test_scan_classifies_board_status(self, tmp_path):
-        _write_achg(tmp_path, "007", "secure-payments", "001", "1.0", decision="Pending")
-        _write_achg(tmp_path, "007", "secure-payments", "002", "1.0", decision="Approved", priority="MEDIUM")
-        _write_achg(tmp_path, "007", "secure-payments", "003", "1.0", decision="Rejected")
+        _write_achg(
+            tmp_path, "007", "secure-payments", "001", "1.0", decision="Pending"
+        )
+        _write_achg(
+            tmp_path,
+            "007",
+            "secure-payments",
+            "002",
+            "1.0",
+            decision="Approved",
+            priority="MEDIUM",
+        )
+        _write_achg(
+            tmp_path, "007", "secure-payments", "003", "1.0", decision="Rejected"
+        )
         # Decoys: a non-ACHG artefact in the same folder, plus another project
         changes_dir = tmp_path / "projects" / "007-secure-payments" / "changes"
         (changes_dir / "ARC-007-REQ-v1.0.md").write_text("# Requirement\ndecoy\n")
@@ -161,8 +177,12 @@ class TestAchGScanner:
         assert "note" in ctx and "Pending ACHG" in ctx["note"]
 
     def test_project_id_filter(self, tmp_path):
-        _write_achg(tmp_path, "007", "secure-payments", "001", "1.0", decision="Pending")
-        _write_achg(tmp_path, "007", "secure-payments", "002", "1.0", decision="Approved")
+        _write_achg(
+            tmp_path, "007", "secure-payments", "001", "1.0", decision="Pending"
+        )
+        _write_achg(
+            tmp_path, "007", "secure-payments", "002", "1.0", decision="Approved"
+        )
         _write_achg(tmp_path, "001", "other-project", "001", "1.0", decision="Pending")
 
         ctx = scan_achg_context(str(tmp_path), project_id="007")
@@ -171,8 +191,12 @@ class TestAchGScanner:
         assert pending_achg_ids(ctx) == ["ACHG-001"]
 
     def test_latest_version_wins_per_change(self, tmp_path):
-        _write_achg(tmp_path, "007", "secure-payments", "004", "1.0", decision="Pending")
-        _write_achg(tmp_path, "007", "secure-payments", "004", "1.1", decision="Approved")
+        _write_achg(
+            tmp_path, "007", "secure-payments", "004", "1.0", decision="Pending"
+        )
+        _write_achg(
+            tmp_path, "007", "secure-payments", "004", "1.1", decision="Approved"
+        )
         ctx = scan_achg_context(str(tmp_path))
         assert len(ctx["pending_achgs"]) == 1
         entry = ctx["pending_achgs"][0]
@@ -183,7 +207,11 @@ class TestAchGScanner:
     def test_placeholder_decision_counts_as_pending(self, tmp_path):
         # EYW-171 §7.4: undetermined board decision = PENDING board decision
         _write_achg(
-            tmp_path, "007", "secure-payments", "001", "1.0",
+            tmp_path,
+            "007",
+            "secure-payments",
+            "001",
+            "1.0",
             decision="[Pending/Approved/Rejected/Conditional]",
         )
         ctx = scan_achg_context(str(tmp_path))
@@ -191,7 +219,9 @@ class TestAchGScanner:
         assert has_pending_achg(ctx) is True
 
     def test_conditional_decision_is_not_pending(self, tmp_path):
-        _write_achg(tmp_path, "007", "secure-payments", "001", "1.0", decision="Conditional")
+        _write_achg(
+            tmp_path, "007", "secure-payments", "001", "1.0", decision="Conditional"
+        )
         ctx = scan_achg_context(str(tmp_path))
         assert ctx["pending_achgs"][0]["board_status"] == "CONDITIONAL"
         assert has_pending_achg(ctx) is False
@@ -212,8 +242,14 @@ class TestAchGScanner:
 class _FakeEvaluator:
     """Stand-in for the service.evaluator.evaluator singleton."""
 
-    def __init__(self, spec_score=0.95, plan_score=0.95,
-                 spec_rationale="ok", plan_rationale="ok", available=True):
+    def __init__(
+        self,
+        spec_score=0.95,
+        plan_score=0.95,
+        spec_rationale="ok",
+        plan_rationale="ok",
+        available=True,
+    ):
         self._available = available
         self.spec_score = spec_score
         self.plan_score = plan_score
@@ -224,17 +260,21 @@ class _FakeEvaluator:
 
     def eval_spec(self, text):
         self.spec_calls += 1
-        return EvalResult(name="spec_quality", score=self.spec_score,
-                           rationale=self.spec_rationale)
+        return EvalResult(
+            name="spec_quality", score=self.spec_score, rationale=self.spec_rationale
+        )
 
     def eval_plan(self, text, spec_ref=""):
         self.plan_calls += 1
-        return EvalResult(name="plan_quality", score=self.plan_score,
-                          rationale=self.plan_rationale)
+        return EvalResult(
+            name="plan_quality", score=self.plan_score, rationale=self.plan_rationale
+        )
 
 
 def _gate(**over):
-    base = dict(enabled=True, min_spec_quality=0.8, min_plan_score=0.8, fail_closed=True)
+    base = dict(
+        enabled=True, min_spec_quality=0.8, min_plan_score=0.8, fail_closed=True
+    )
     base.update(over)
     return PxGate(**base)
 
@@ -303,8 +343,11 @@ def _review_state(**over):
         "trace_id": "t184",
         "phase": "ARCH_REVIEW",
         "metrics": CycleMetrics(
-            spec_confidence=0.95, arch_uncertainty=0.1,
-            security_findings=0, review_revisions=0, uat_pass_rate=0.99,
+            spec_confidence=0.95,
+            arch_uncertainty=0.1,
+            security_findings=0,
+            review_revisions=0,
+            uat_pass_rate=0.99,
         ),
         "context_folder": "",
         "project_path": "",
@@ -337,9 +380,7 @@ def _pending_achg_context():
 
 class TestReviewNodeInterlocks:
     def test_auto_approve_passes_without_pending_achg(self):
-        out = review_module.review_node(
-            _review_state(auto_approve_override=True)
-        )
+        out = review_module.review_node(_review_state(auto_approve_override=True))
         assert out["artifacts"]["review_approved"] is True
         assert out["next_phase"] == "BUILD"
 
@@ -354,8 +395,11 @@ class TestReviewNodeInterlocks:
         out = review_module.review_node(
             _review_state(
                 auto_approve_override=True,
-                artifacts={"plan": "p", "spec_refined": "s",
-                           "achg_context": _pending_achg_context()},
+                artifacts={
+                    "plan": "p",
+                    "spec_refined": "s",
+                    "achg_context": _pending_achg_context(),
+                },
             )
         )
         # Auto-approve was suppressed — the node took the HIL interrupt path
@@ -372,23 +416,31 @@ class TestReviewNodeInterlocks:
         _archg_tree_with_pending(tmp_path)
         captured = {}
         monkeypatch.setattr(
-            review_module, "interrupt",
-            lambda payload: (captured.__setitem__("payload", payload), {"approved": True})[1],
+            review_module,
+            "interrupt",
+            lambda payload: (
+                captured.__setitem__("payload", payload),
+                {"approved": True},
+            )[1],
         )
-        out = review_module.review_node(
-            _review_state(context_folder=str(tmp_path))
-        )
+        out = review_module.review_node(_review_state(context_folder=str(tmp_path)))
         assert has_pending_achg(captured["payload"]["achg_context"]) is True
         assert out["next_phase"] == "BUILD"
 
     def test_reject_persists_loop_count(self, monkeypatch):
         monkeypatch.setattr(
-            review_module, "interrupt",
+            review_module,
+            "interrupt",
             lambda payload: {"approved": False, "feedback": "fix the data model"},
         )
         out = review_module.review_node(
-            _review_state(artifacts={"plan": "p", "spec_refined": "s",
-                                     "loop_counts": {"ARCH_REVIEW": 1}})
+            _review_state(
+                artifacts={
+                    "plan": "p",
+                    "spec_refined": "s",
+                    "loop_counts": {"ARCH_REVIEW": 1},
+                }
+            )
         )
         # Second reject → counter at 2 → route_phase forces BUILD (livelock guard)
         assert out["artifacts"]["loop_counts"]["ARCH_REVIEW"] == 2
@@ -398,10 +450,16 @@ class TestReviewNodeInterlocks:
 
     def test_gate_blocks_plain_approve(self, monkeypatch):
         fake = _FakeEvaluator(spec_score=0.95, plan_score=0.4)
-        monkeypatch.setattr(review_module, "get_arch_review_gate", lambda: {
-            "enabled": True, "min_spec_quality": 0.8, "min_plan_score": 0.8,
-            "fail_closed": True,
-        })
+        monkeypatch.setattr(
+            review_module,
+            "get_arch_review_gate",
+            lambda: {
+                "enabled": True,
+                "min_spec_quality": 0.8,
+                "min_plan_score": 0.8,
+                "fail_closed": True,
+            },
+        )
         monkeypatch.setattr(
             review_module, "interrupt", lambda payload: {"approved": True}
         )
@@ -413,10 +471,16 @@ class TestReviewNodeInterlocks:
         assert "plan_score" in out["user_review_comments"]
 
     def test_gate_fail_closed_blocks_approve(self, monkeypatch):
-        monkeypatch.setattr(review_module, "get_arch_review_gate", lambda: {
-            "enabled": True, "min_spec_quality": 0.8, "min_plan_score": 0.8,
-            "fail_closed": True,
-        })
+        monkeypatch.setattr(
+            review_module,
+            "get_arch_review_gate",
+            lambda: {
+                "enabled": True,
+                "min_spec_quality": 0.8,
+                "min_plan_score": 0.8,
+                "fail_closed": True,
+            },
+        )
         monkeypatch.setattr(
             review_module, "interrupt", lambda payload: {"approved": True}
         )
@@ -428,12 +492,19 @@ class TestReviewNodeInterlocks:
 
     def test_gate_override_approves(self, monkeypatch):
         fake = _FakeEvaluator(spec_score=0.95, plan_score=0.4)
-        monkeypatch.setattr(review_module, "get_arch_review_gate", lambda: {
-            "enabled": True, "min_spec_quality": 0.8, "min_plan_score": 0.8,
-            "fail_closed": True,
-        })
         monkeypatch.setattr(
-            review_module, "interrupt",
+            review_module,
+            "get_arch_review_gate",
+            lambda: {
+                "enabled": True,
+                "min_spec_quality": 0.8,
+                "min_plan_score": 0.8,
+                "fail_closed": True,
+            },
+        )
+        monkeypatch.setattr(
+            review_module,
+            "interrupt",
             lambda payload: {"approved": True, "override": True},
         )
         with patch("service.evaluator.evaluator", fake):
@@ -458,8 +529,11 @@ def _base_state(**over):
         "cycle_id": "test-eyw184-e2e",
         "phase": "DISCOVER",
         "metrics": CycleMetrics(
-            spec_confidence=0.95, arch_uncertainty=0.1,
-            security_findings=0, review_revisions=0, uat_pass_rate=0.99,
+            spec_confidence=0.95,
+            arch_uncertainty=0.1,
+            security_findings=0,
+            review_revisions=0,
+            uat_pass_rate=0.99,
         ),
         "feedback": [],
         "feedback_context": "",
@@ -509,20 +583,23 @@ def _stubbed_nodes(rec):
 
     def discover_node(state):
         return {
-            "phase": "DISCOVER", "next_phase": "DEFINE",
+            "phase": "DISCOVER",
+            "next_phase": "DEFINE",
             "artifacts": {"spec_refined": SPEC_TEXT, "interview_notes": "n/a"},
         }
 
     def define_node(state):
         return {
-            "phase": "DEFINE", "next_phase": "PLAN",
+            "phase": "DEFINE",
+            "next_phase": "PLAN",
             "artifacts": {"api_contract": "GET /api/underwrite"},
         }
 
     def plan_node(state):
         rec["plan_states"].append(copy.deepcopy(state))
         return {
-            "phase": "PLAN", "next_phase": "ARCH_REVIEW",
+            "phase": "PLAN",
+            "next_phase": "ARCH_REVIEW",
             "artifacts": {"plan": PLAN_TEXT, "tasks": PLAN_TEXT},
         }
 
@@ -533,6 +610,7 @@ def _stubbed_nodes(rec):
     def _passthrough(phase, nxt):
         def node(state):
             return {"phase": phase, "next_phase": nxt}
+
         return node
 
     return {
@@ -630,7 +708,9 @@ class TestRejectLoopEndToEnd:
 
             _stream_to_review_interrupt(graph, state, cfg)
             _stream_to_review_interrupt(
-                graph, Command(resume={"approved": True, "feedback": ""}), cfg,
+                graph,
+                Command(resume={"approved": True, "feedback": ""}),
+                cfg,
                 expect_review=False,
             )
             assert rec["build_calls"] == 1
@@ -648,14 +728,19 @@ class TestRejectLoopEndToEnd:
             import contextlib
 
             gate_cfg = {
-                "enabled": True, "min_spec_quality": 0.8,
-                "min_plan_score": 0.8, "fail_closed": True,
+                "enabled": True,
+                "min_spec_quality": 0.8,
+                "min_plan_score": 0.8,
+                "fail_closed": True,
             }
 
             @contextlib.contextmanager
             def _gate_on():
-                with patch("service.evaluator.evaluator", fake), patch.object(
-                    review_module, "get_arch_review_gate", lambda: gate_cfg
+                with (
+                    patch("service.evaluator.evaluator", fake),
+                    patch.object(
+                        review_module, "get_arch_review_gate", lambda: gate_cfg
+                    ),
                 ):
                     yield
 
@@ -673,7 +758,9 @@ class TestRejectLoopEndToEnd:
 
                 # Plain approve → converted to reject → PLAN re-runs with findings
                 _stream_to_review_interrupt(
-                    graph, Command(resume={"approved": True}), cfg,
+                    graph,
+                    Command(resume={"approved": True}),
+                    cfg,
                 )
                 assert len(rec["plan_states"]) == 2
                 assert "[px-gate]" in rec["plan_states"][1]["user_review_comments"]

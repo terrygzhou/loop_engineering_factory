@@ -49,6 +49,9 @@ jobs:
           # Reduce console noise; the status check still shows failures.
           LOG_LEVEL: "WARN"
           MULTI_STATUS: "false"
+          # This runner has no GITHUB_TOKEN; the log artifact is the record,
+          # so skip the PR summary comment (its absence is a hard FATAL).
+          ENABLE_GITHUB_PULL_REQUEST_SUMMARY_COMMENT: "false"
           # GitHub Enterprise / custom domains, if needed:
           # GITHUB_DOMAIN: "github.myenterprise.com"
           # GITHUB_CUSTOM_SERVER_URL: "https://github.myenterprise.com"

@@ -5,6 +5,7 @@ EYW-233 (Task A): skill progress no longer travels through WorkflowState
 payloads via LangGraph's ``get_stream_writer()``; the Web bridge consumes
 ``stream_mode=["values", "custom"]`` and re-shapes them for the UI.
 """
+
 import asyncio
 from pathlib import Path
 from unittest.mock import patch
@@ -12,6 +13,7 @@ from unittest.mock import patch
 
 sys_path_hack = Path(__file__).resolve().parent.parent
 import sys
+
 if str(sys_path_hack) not in sys.path:
     sys.path.insert(0, str(sys_path_hack))
 
@@ -28,6 +30,7 @@ class TestReportFunctions:
 
     def _capture_writer(self, monkeypatch):
         import graph.ui_bridge as ui_bridge
+
         captured = []
 
         def fake_get_stream_writer():
@@ -38,31 +41,40 @@ class TestReportFunctions:
 
     def test_running_payload(self, monkeypatch):
         from graph.ui_bridge import report_skill_running
+
         captured = self._capture_writer(monkeypatch)
         report_skill_running("coding-principles")
-        assert captured == [{"type": "skill_progress", "skill": "coding-principles", "event": "running"}]
+        assert captured == [
+            {"type": "skill_progress", "skill": "coding-principles", "event": "running"}
+        ]
 
     def test_completed_payload_with_details(self, monkeypatch):
         from graph.ui_bridge import report_skill_completed
+
         captured = self._capture_writer(monkeypatch)
         report_skill_completed("fabric-prompts", duration_s=1.5, details={"chars": 100})
-        assert captured == [{
-            "type": "skill_progress",
-            "skill": "fabric-prompts",
-            "event": "completed",
-            "details": {"duration_s": 1.5, "chars": 100},
-        }]
+        assert captured == [
+            {
+                "type": "skill_progress",
+                "skill": "fabric-prompts",
+                "event": "completed",
+                "details": {"duration_s": 1.5, "chars": 100},
+            }
+        ]
 
     def test_failed_payload(self, monkeypatch):
         from graph.ui_bridge import report_skill_failed
+
         captured = self._capture_writer(monkeypatch)
         report_skill_failed("spec-driven-development", error="boom")
-        assert captured == [{
-            "type": "skill_progress",
-            "skill": "spec-driven-development",
-            "event": "failed",
-            "details": {"error": "boom"},
-        }]
+        assert captured == [
+            {
+                "type": "skill_progress",
+                "skill": "spec-driven-development",
+                "event": "failed",
+                "details": {"error": "boom"},
+            }
+        ]
 
     def test_outside_runnable_context_is_noop(self, monkeypatch):
         """A raising get_stream_writer (outside a runnable) must not crash nodes."""
@@ -72,6 +84,7 @@ class TestReportFunctions:
             raise RuntimeError("Called get_config outside of a runnable context")
 
         import graph.ui_bridge as ui_bridge
+
         monkeypatch.setattr(ui_bridge, "_raw_get_stream_writer", exploding)
         report_skill_running("x")  # must not raise
 
@@ -82,18 +95,21 @@ class TestSkillTimer:
     def test_no_state_argument_in_signature(self):
         import inspect
         from graph.ui_bridge import SkillTimer
+
         params = list(inspect.signature(SkillTimer.__init__).parameters)
         assert params == ["self", "skill_name"]
 
     def test_timer_emits_running_then_completed(self, monkeypatch):
         import graph.ui_bridge as ui_bridge
+
         captured = []
         monkeypatch.setattr(
             ui_bridge,
             "_raw_get_stream_writer",
-            lambda: (lambda payload=None, **kw: captured.append(payload)),
+            lambda: lambda payload=None, **kw: captured.append(payload),
         )
         from graph.ui_bridge import SkillTimer
+
         timer = SkillTimer("doubt-driven-development")
         timer.complete(duration_s=2.5)
         assert [c["event"] for c in captured] == ["running", "completed"]
@@ -102,13 +118,15 @@ class TestSkillTimer:
 
     def test_timer_fail(self, monkeypatch):
         import graph.ui_bridge as ui_bridge
+
         captured = []
         monkeypatch.setattr(
             ui_bridge,
             "_raw_get_stream_writer",
-            lambda: (lambda payload=None, **kw: captured.append(payload)),
+            lambda: lambda payload=None, **kw: captured.append(payload),
         )
         from graph.ui_bridge import SkillTimer
+
         timer = SkillTimer("planning-and-task-breakdown")
         timer.fail("error: timeout")
         assert [c["event"] for c in captured] == ["running", "failed"]
@@ -149,9 +167,7 @@ class TestWriterStreamPlumbing:
                 if mode == "custom":
                     custom_events.append(payload)
 
-        with patch.object(
-            ui_bridge, "_raw_get_stream_writer", real_get_stream_writer
-        ):
+        with patch.object(ui_bridge, "_raw_get_stream_writer", real_get_stream_writer):
             asyncio.run(_run())
 
         skills = [e for e in custom_events if e.get("type") == "skill_progress"]

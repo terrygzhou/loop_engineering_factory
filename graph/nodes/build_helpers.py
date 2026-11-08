@@ -173,6 +173,7 @@ def run_command(
     except Exception as e:
         return -1, "", f"Execution error: {e}"
 
+
 def docker_daemon_available(timeout: int = 5) -> bool:
     """Return True if a Docker daemon is reachable in this environment.
 
@@ -216,7 +217,6 @@ def docker_daemon_available(timeout: int = 5) -> bool:
         return False
     except Exception:
         return False
-
 
 
 def find_docker_project(project_path: str) -> str:
@@ -308,11 +308,11 @@ def parse_tasks_to_backlog(tasks_text: str, spec_text: str = "") -> list[dict]:
         ]
         if spec_lines:
             for i, ln in enumerate(spec_lines[:5], start=1):
-                items.append(
-                    {"id": i, "description": ln[:100], "status": "pending"}
-                )
+                items.append({"id": i, "description": ln[:100], "status": "pending"})
         else:
-            items.append({"id": 1, "description": "Implement feature", "status": "pending"})
+            items.append(
+                {"id": 1, "description": "Implement feature", "status": "pending"}
+            )
     return items
 
 

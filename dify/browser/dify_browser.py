@@ -98,6 +98,7 @@ def import_dsl(page) -> dict:
                 import_resp.update(resp.json())
             except Exception:
                 import_resp["error"] = "unreadable"
+
     page.on("response", on_resp)
 
     # The dialog's confirm is <button type=submit> (visible text "Create Ctrl ↵").
@@ -118,8 +119,9 @@ def main() -> int:
         return 2
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=not args.headed,
-                                    args=["--no-sandbox", "--disable-dev-shm-usage"])
+        browser = p.chromium.launch(
+            headless=not args.headed, args=["--no-sandbox", "--disable-dev-shm-usage"]
+        )
         ctx = browser.new_context(viewport={"width": 1440, "height": 900})
         page = ctx.new_page()
 
@@ -140,7 +142,9 @@ def main() -> int:
                 log(f"  warnings: {warnings}")
             # Open the workflow editor and screenshot it.
             log("[editor] Opening workflow editor")
-            page.goto(f"{BASE}/apps/{app_id}", wait_until="domcontentloaded", timeout=45_000)
+            page.goto(
+                f"{BASE}/apps/{app_id}", wait_until="domcontentloaded", timeout=45_000
+            )
             time.sleep(4)
             wf = page.get_by_text("Workflow", exact=True).first
             if wf.count() and wf.is_visible():

@@ -65,7 +65,7 @@ blobs too.
 ### A4. `_maybe_increment_loop` (graph/edges.py) is in-place mutation with a
 contradictory docstring
 ```python
-state.setdefault("artifacts", {})["loop_counts"] = new_counts   # in-place
+state.setdefault("artifacts", {})["loop_counts"] = new_counts  # in-place
 ```
 Docstring says "MUST be called from NODES" and "MUST REPLACE state['artifacts']
 with new dict" — it does neither. Counter logic sitting in the edges module is

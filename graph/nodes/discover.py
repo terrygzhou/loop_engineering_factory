@@ -218,8 +218,12 @@ async def discover_node(state: dict) -> dict:
             _recipe = select_recipe(run_mode, recipes_dir=_cfg.paths.recipes_dir)
             if _recipe is not None:
                 recipe_shape = _recipe.shape_summary()
-        except RecipeError as e:  # a named-but-broken recipe: surface, don't crash the run
-            logging.getLogger("discover").warning("recipe selection failed for %r: %s", run_mode, e)
+        except (
+            RecipeError
+        ) as e:  # a named-but-broken recipe: surface, don't crash the run
+            logging.getLogger("discover").warning(
+                "recipe selection failed for %r: %s", run_mode, e
+            )
             recipe_shape = {}
 
     # ── Derive project_folder ──

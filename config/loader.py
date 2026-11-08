@@ -285,7 +285,9 @@ class Config:
             "./config/skill_sources.yaml",
         )
         update_timeout_s: int = int(
-            _resolve("SKILL_UPDATE_TIMEOUT_S", _config, "skills.update_timeout_s", "120")
+            _resolve(
+                "SKILL_UPDATE_TIMEOUT_S", _config, "skills.update_timeout_s", "120"
+            )
         )
 
     paths = Paths()
@@ -320,6 +322,7 @@ class Config:
         # N3: default is in-memory only (no git-tracked config.yaml mutation);
         # opt-in persistence via LOF_PERSIST_PROJECT_NAME=1.
         import os
+
         if os.environ.get("LOF_PERSIST_PROJECT_NAME") == "1":
             try:
                 _save_yaml(str(_config_path), _config)

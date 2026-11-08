@@ -314,7 +314,9 @@ def verify_node(state: dict) -> dict:
             }
         )
         installability = check_installability(project_path)
-        installability_failure = bool(installability and not installability.get("ok", True))
+        installability_failure = bool(
+            installability and not installability.get("ok", True)
+        )
         if installability_failure:
             writer(
                 {
@@ -397,7 +399,9 @@ def verify_node(state: dict) -> dict:
             {
                 "pytest_pass": (test_results.get("pytest") or {}).get("passed", 0),
                 "pytest_fail": (test_results.get("pytest") or {}).get("failed", 0),
-                "ruff_violations": (test_results.get("ruff") or {}).get("violations", 0),
+                "ruff_violations": (test_results.get("ruff") or {}).get(
+                    "violations", 0
+                ),
                 "mypy_errors": (test_results.get("mypy") or {}).get("errors", 0),
             }
         )
@@ -406,8 +410,9 @@ def verify_node(state: dict) -> dict:
     if installability:
         update["artifacts"]["installability"] = installability
     if has_failures:
+        inst = installability or {}
         install_msg = (
-            f", installability not ok ({installability.get('reason') or installability.get('import_error')})"
+            f", installability not ok ({inst.get('reason') or inst.get('import_error')})"
             if installability_failure
             else ""
         )

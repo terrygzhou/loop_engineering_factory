@@ -65,8 +65,9 @@ Extend `test_set_project_name_opt_in_persists` (or add a sibling test) to assert
 ```python
 tracked = loader._config_path.read_text()
 # ... call set_project_name("persisted-proj") with env set, pointing at tmp file ...
-assert loader._config_path.read_text() == tracked_before, \
+assert loader._config_path.read_text() == tracked_before, (
     "tracked config.yaml must not be dirtied by the persistence path"
+)
 ```
 The existing `test_set_project_name_default_in_memory_only` already guards the
 default (no-env) path; this adds the opt-in path guard.

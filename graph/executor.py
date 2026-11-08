@@ -582,7 +582,9 @@ class WorkflowRunner:
             # interview suspension (the DISCOVER node writes it only when
             # its full execution completes both pauses), so it must not
             # drive the setup-vs-interview split.
-            is_interview = hil_type in ("interview", None) and hil_type != "project_setup"
+            is_interview = (
+                hil_type in ("interview", None) and hil_type != "project_setup"
+            )
             if not is_interview:
                 # Setup pause — extract from state
                 return {

@@ -138,9 +138,7 @@ def test_plan_prompt_unchanged_when_absent(tmp_path, monkeypatch):
     # interview), same "\n\n" join, no advisory part appended.
     # prepare_context_for_llm renders a single context dict as
     # "## context\n<content>" — replicate that in the expected string.
-    pre_change = "## context\n" + "\n\n".join(
-        ["S" * 250, "Interview notes:\nnotes"]
-    )
+    pre_change = "## context\n" + "\n\n".join(["S" * 250, "Interview notes:\nnotes"])
     assert context == pre_change
     # no advisory markers leaked
     for key in ARCKIT_ADVISORY_KEYS:

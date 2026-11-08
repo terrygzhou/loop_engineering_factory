@@ -18,8 +18,6 @@ coerce the result to `""`, and record an entry in `state["errors"]`.
 from __future__ import annotations
 
 
-
-
 def _base_build_state(**overrides) -> dict:
     """Minimal BuildSubState dict for BUILD sub-node tests."""
     state = {

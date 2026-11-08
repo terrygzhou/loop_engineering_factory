@@ -1,4 +1,5 @@
 """D1: build_output_mapping persists security_review / code_review to artifacts."""
+
 import graph.nodes.build_subgraph_legacy as bg
 
 
@@ -11,7 +12,9 @@ def _child(tmp_path, **over):
         "uat_result": "pass",
         "uat_pass_rate": 1.0,
         "uat_output": "ok",
-        "project_path": str(tmp_path),  # mapping writes backlog.md under <project>/build/
+        "project_path": str(
+            tmp_path
+        ),  # mapping writes backlog.md under <project>/build/
         "int_test_result": "pass",
     }
     base.update(over)
@@ -19,7 +22,9 @@ def _child(tmp_path, **over):
 
 
 def test_both_reviews_populated(tmp_path):
-    child = _child(tmp_path, security_review="sec findings", code_review="code findings")
+    child = _child(
+        tmp_path, security_review="sec findings", code_review="code findings"
+    )
     out = bg.build_output_mapping(child)
     assert out["artifacts"]["security_review"] == "sec findings"
     assert out["artifacts"]["code_review"] == "code findings"

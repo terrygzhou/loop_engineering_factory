@@ -18,7 +18,6 @@ import json
 from unittest.mock import MagicMock
 
 
-
 def _base_state(phase: str, **artifacts) -> dict:
     """Build a minimal valid WorkflowState dict for node tests."""
     from graph.state import CycleMetrics

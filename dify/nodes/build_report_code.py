@@ -106,7 +106,9 @@ def build_report(raw: Union[str, Dict[str, Any], None]) -> Dict[str, Any]:
         if key == "test_results":
             manifest[key] = val if isinstance(val, str) else default
         else:  # files / errors
-            manifest[key] = [str(item) for item in val] if isinstance(val, list) else default
+            manifest[key] = (
+                [str(item) for item in val] if isinstance(val, list) else default
+            )
 
     # Preserve LEF provenance (run id + checkpoint) when present.
     for prov in ("run_id", "checkpoint_id"):

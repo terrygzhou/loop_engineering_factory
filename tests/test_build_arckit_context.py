@@ -33,7 +33,9 @@ ART_VALUES = {
     "arckit_integration_standards": json.dumps(
         {"api_standards": [{"standard": "REST"}]}
     ),
-    "arckit_security_controls": json.dumps({"pillars": [{"pillar": "Secure by design"}]}),
+    "arckit_security_controls": json.dumps(
+        {"pillars": [{"pillar": "Secure by design"}]}
+    ),
     "arckit_nfr_constraints": json.dumps({"use_cases": ["Check out"]}),
     "arckit_product_backlog": json.dumps([{"title": "First release"}]),
     "arckit_strategy_waves": json.dumps([{"wave": "Defend"}]),
@@ -83,9 +85,7 @@ class TestBuildPromptArckitSections:
                 if other == key:
                     assert marker in prompt, f"{marker} missing for {key}"
                 else:
-                    assert marker not in prompt, (
-                        f"{marker} leaked when only {key} set"
-                    )
+                    assert marker not in prompt, f"{marker} leaked when only {key} set"
 
     def test_no_arckit_context_prompt_identical_to_baseline(self):
         """6.2: with no ArcKit key the prompt is byte-identical to a run
@@ -101,9 +101,7 @@ class TestBuildPromptArckitSections:
     def test_manifest_contract_unchanged(self):
         """6.3: the machine-readable build_report.json contract survives in
         every prompt variant."""
-        prompt = openhands_build._build_prompt(
-            _build_state(artifacts=dict(ART_VALUES))
-        )
+        prompt = openhands_build._build_prompt(_build_state(artifacts=dict(ART_VALUES)))
         assert "build_report.json" in prompt
         assert '"status": "pass" | "fail" | "partial"' in prompt
 

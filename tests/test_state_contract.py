@@ -207,8 +207,16 @@ def test_no_node_returns_undeclared_state_keys():
     # Helper-scan noise: _scan_codebase returns a non-state scan dict; those
     # keys are never state keys and are excluded from the node audit set.
     SCAN_KEYS = {
-        "branch", "tree", "routes", "models", "docker", "git", "project_type",
-        "specs", "templates", "dependencies",
+        "branch",
+        "tree",
+        "routes",
+        "models",
+        "docker",
+        "git",
+        "project_type",
+        "specs",
+        "templates",
+        "dependencies",
     }
     undeclared = returned - declared - SCAN_KEYS
     assert not undeclared, (
@@ -223,9 +231,18 @@ def test_deleted_dead_keys_gone_from_schema():
 
     declared = set(WorkflowState.__annotations__)
     dead = {
-        "tasks", "tasks_text", "backlog", "solution_md", "plan",
-        "status", "retry_count", "spec_text", "spec_refined",
-        "project_context", "diagram_pngs", "superApp_agent_report",
+        "tasks",
+        "tasks_text",
+        "backlog",
+        "solution_md",
+        "plan",
+        "status",
+        "retry_count",
+        "spec_text",
+        "spec_refined",
+        "project_context",
+        "diagram_pngs",
+        "superApp_agent_report",
     }
     leftovers = declared & dead
     assert not leftovers, (
@@ -243,8 +260,15 @@ def test_schema_key_count_shrunk():
 @pytest.mark.parametrize(
     "input_only_key",
     [
-        "skip_discover", "improve_mode", "force_hil", "auto_approve_override",
-        "arckit_artifacts", "run_mode", "trace_id", "cycle_id", "config_version",
+        "skip_discover",
+        "improve_mode",
+        "force_hil",
+        "auto_approve_override",
+        "arckit_artifacts",
+        "run_mode",
+        "trace_id",
+        "cycle_id",
+        "config_version",
     ],
 )
 def test_input_only_keys_present(input_only_key):

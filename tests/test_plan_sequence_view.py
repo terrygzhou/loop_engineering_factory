@@ -24,7 +24,7 @@ def _diagram_state(tmp_path, artifacts):
     }
 
 
-_SPEC_250 = ("Project specification. " * 25)  # >200 chars to pass the guard
+_SPEC_250 = "Project specification. " * 25  # >200 chars to pass the guard
 
 
 # ── Task 1.1/1.2 — use-case extraction ─────────────────────────────
@@ -64,9 +64,12 @@ def test_no_use_cases_when_no_sources():
     from graph.nodes.plan import _extract_use_cases
 
     assert _extract_use_cases({}) == []
-    assert _extract_use_cases(
-        {"interview_notes": "generic text", "spec_refined": "plain spec"}
-    ) == []
+    assert (
+        _extract_use_cases(
+            {"interview_notes": "generic text", "spec_refined": "plain spec"}
+        )
+        == []
+    )
 
 
 def test_nfr_key_with_empty_use_cases_falls_back():
@@ -110,12 +113,20 @@ def _run_diagrams(tmp_path, artifacts, llm_result=_NO_RESULT):
         fake = _mock_llm()
     else:
 
-        async def fake(skill_content, task, context="", llm=None,
-                       max_prompt_chars=2000, workflow_id="", phase=""):
+        async def fake(
+            skill_content,
+            task,
+            context="",
+            llm=None,
+            max_prompt_chars=2000,
+            workflow_id="",
+            phase="",
+        ):
             return llm_result
 
-    with patch("graph.nodes.plan.invoke_skill_async", fake), patch(
-        "graph.nodes.plan.safe_stream_writer", lambda: (lambda x: None)
+    with (
+        patch("graph.nodes.plan.invoke_skill_async", fake),
+        patch("graph.nodes.plan.safe_stream_writer", lambda: lambda x: None),
     ):
         return _generate_all_diagrams({}, _diagram_state(tmp_path, artifacts))
 
@@ -138,12 +149,13 @@ def test_three_use_cases_give_three_sequence_views(tmp_path):
     }
     # generic "sequence" view is the no-use-case fallback only
     assert "sequence" not in diagrams
-    uc_file = (tmp_path / "build" / "diagrams" / "sequence-book-a-table.mmd")
+    uc_file = tmp_path / "build" / "diagrams" / "sequence-book-a-table.mmd"
     assert "Book a table" in uc_file.read_text()
     # the LLM task mentioned the specific use case
-    assert "sequence" in diagrams["sequence_pay-online"] and "Pay online" in Path(
-        diagrams["sequence_pay-online"]
-    ).read_text()
+    assert (
+        "sequence" in diagrams["sequence_pay-online"]
+        and "Pay online" in Path(diagrams["sequence_pay-online"]).read_text()
+    )
 
 
 def test_zero_use_cases_keeps_today_output(tmp_path):
@@ -250,8 +262,9 @@ def test_png_pipeline_covers_new_keys(tmp_path):
     def _fake_pw():
         return _FakeCtx(tmp_path)
 
-    with patch("playwright.async_api.async_playwright", _fake_pw), patch.dict(
-        "sys.modules", {"tools.convert_diagrams": fake}
+    with (
+        patch("playwright.async_api.async_playwright", _fake_pw),
+        patch.dict("sys.modules", {"tools.convert_diagrams": fake}),
     ):
         from graph.nodes.plan import _convert_diagrams_to_png
 
@@ -296,9 +309,7 @@ def test_prompt_includes_sequence_views_when_present(tmp_path):
         p = tmp_path / f"{key.replace('_', '-')}.mmd"
         p.write_text(content)
         paths[key] = str(p)
-    prompt = _prompt(
-        {"spec_refined": "spec", "tasks": "tasks", "diagrams": paths}
-    )
+    prompt = _prompt({"spec_refined": "spec", "tasks": "tasks", "diagrams": paths})
     assert "ARCHITECTURE DIAGRAMS" in prompt
     assert "sequence_pay-online" in prompt
     assert "User->>API: pay" in prompt
@@ -309,12 +320,18 @@ def test_prompt_diagram_section_only_lists_present_keys(tmp_path):
     (tmp_path / "build").mkdir(parents=True, exist_ok=True)
     p = tmp_path / "component-diagram.mmd"
     p.write_text("graph TD\n  A-->B")
-    prompt = _prompt({"spec_refined": "spec", "tasks": "tasks", "diagrams": {"component": str(p)}})
+    prompt = _prompt(
+        {"spec_refined": "spec", "tasks": "tasks", "diagrams": {"component": str(p)}}
+    )
     section = prompt.split("ARCHITECTURE DIAGRAMS", 1)[1]
     assert "component" in section
     assert "sequence_" not in section
     # prompt stable when diagram files are missing (unresolvable paths skipped)
     prompt2 = _prompt(
-        {"spec_refined": "spec", "tasks": "tasks", "diagrams": {"component": "/no/such/file.mmd"}}
+        {
+            "spec_refined": "spec",
+            "tasks": "tasks",
+            "diagrams": {"component": "/no/such/file.mmd"},
+        }
     )
     assert "ARCHITECTURE DIAGRAMS" not in prompt2

@@ -48,7 +48,10 @@ class TestBridgeStateSeed:
     def test_non_empty_list_seeds_state(self, tmp_path):
         bridge = _bridge(tmp_path)
         state = bridge._build_executor_state(
-            "1", "proj", "spec", "/ctx",
+            "1",
+            "proj",
+            "spec",
+            "/ctx",
             arckit_artifacts=["/a/ARC-001-ADMP-v1.0.md"],
         )
         assert state["arckit_artifacts"] == ["/a/ARC-001-ADMP-v1.0.md"]
@@ -57,8 +60,9 @@ class TestBridgeStateSeed:
         bridge = _bridge(tmp_path)
         # explicit empty list == omitted: DISCOVER treats [] the same as an
         # absent key (files = [] or None -> None -> glob default discovery).
-        state = bridge._build_executor_state("1", "proj", "spec", "/ctx",
-                                             arckit_artifacts=[])
+        state = bridge._build_executor_state(
+            "1", "proj", "spec", "/ctx", arckit_artifacts=[]
+        )
         assert state.get("arckit_artifacts", []) == []
 
     def test_persisted_inputs_round_trip(self, tmp_path):

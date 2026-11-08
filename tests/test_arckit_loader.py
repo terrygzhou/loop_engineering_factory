@@ -7,6 +7,7 @@ Fixture scenarios (per contract §8 implementation note):
 - tree C "multi":    two projects, project_id filter must scope selection
 - empty / pid-mismatch / superseded / version-selection edge cases
 """
+
 import json
 import sys
 from pathlib import Path
@@ -272,15 +273,23 @@ def build_tree_b(root: Path) -> Path:
 
 def build_tree_c(root: Path) -> Path:
     """Two projects, each with its own REQ (project_id filter test)."""
-    _write(root, "projects/001-alpha/ARC-001-REQ-v1.0.md",
-           REQ_V1.replace("Underwriting Platform", "Alpha Platform"))
-    _write(root, "projects/002-beta/ARC-002-REQ-v1.0.md",
-           REQ_V1.replace("Underwriting Platform", "Beta Platform")
-                 .replace("ARC-001-REQ-v1.0", "ARC-002-REQ-v1.0"))
+    _write(
+        root,
+        "projects/001-alpha/ARC-001-REQ-v1.0.md",
+        REQ_V1.replace("Underwriting Platform", "Alpha Platform"),
+    )
+    _write(
+        root,
+        "projects/002-beta/ARC-002-REQ-v1.0.md",
+        REQ_V1.replace("Underwriting Platform", "Beta Platform").replace(
+            "ARC-001-REQ-v1.0", "ARC-002-REQ-v1.0"
+        ),
+    )
     return root
 
 
 # ── Discovery & precedence (§1–§2) ───────────────────────────────────────────
+
 
 class TestDiscovery:
     def test_happy_tree_auto_populates(self, tmp_path):
@@ -325,8 +334,11 @@ class TestDiscovery:
         # A REQ whose filename project id does not match its directory must
         # not leak into project 001 (§2 step 4).
         build_tree_a(tmp_path)
-        _write(tmp_path, "projects/001-underwriting/ARC-002-REQ-v1.0.md",
-               REQ_V1.replace("ARC-001-REQ-v1.0", "ARC-002-REQ-v1.0"))
+        _write(
+            tmp_path,
+            "projects/001-underwriting/ARC-002-REQ-v1.0.md",
+            REQ_V1.replace("ARC-001-REQ-v1.0", "ARC-002-REQ-v1.0"),
+        )
         ctx = load_arckit_artifacts(str(tmp_path), project_id="001")
         reqs = [r for r in ctx.records if r.type == "REQ"]
         assert len(reqs) == 1
@@ -352,6 +364,7 @@ class TestDiscovery:
 
 # ── Validation & error taxonomy (§5, §6) ─────────────────────────────────────
 
+
 class TestValidation:
     def test_malformed_req_v2_excluded(self, tmp_path):
         build_tree_b(tmp_path)
@@ -371,8 +384,10 @@ class TestValidation:
 
     def test_superseded_skipped(self, tmp_path):
         build_tree_a(tmp_path)
-        _write(tmp_path, "projects/001-underwriting/ARC-001-STKE-v1.0.md",
-               """# Stakeholder Drivers & Goals Analysis: Underwriting Platform
+        _write(
+            tmp_path,
+            "projects/001-underwriting/ARC-001-STKE-v1.0.md",
+            """# Stakeholder Drivers & Goals Analysis: Underwriting Platform
 
 ## Document Control
 
@@ -396,7 +411,8 @@ class TestValidation:
 
 - **Driver Statement**: Platform must stay ahead of model drift
 - **Intensity**: HIGH
-""")
+""",
+        )
         ctx = load_arckit_artifacts(str(tmp_path))
         stke = [r for r in ctx.records if r.type == "STKE"]
         assert len(stke) == 1
@@ -410,8 +426,11 @@ class TestValidation:
     def test_frontmatter_doctype_mismatch(self, tmp_path):
         build_tree_a(tmp_path)
         bad = ADMP_V1.replace("docType: ADMP", "docType: REQ")
-        _write(tmp_path, "projects/001-underwriting/ARC-001-ADMP-v2.0.md",
-               bad.replace("ARC-001-ADMP-v1.0", "ARC-001-ADMP-v2.0"))
+        _write(
+            tmp_path,
+            "projects/001-underwriting/ARC-001-ADMP-v2.0.md",
+            bad.replace("ARC-001-ADMP-v1.0", "ARC-001-ADMP-v2.0"),
+        )
         ctx = load_arckit_artifacts(str(tmp_path))
         admps = [r for r in ctx.records if r.type == "ADMP"]
         assert admps[0].version == "v2.0"
@@ -422,8 +441,11 @@ class TestValidation:
         build_tree_a(tmp_path)
         # A real frontmatter fence whose YAML fails to parse → MALFORMED (§6.3 step 2)
         bad = "---\ndocType: [ADMP\n---\n" + ADMP_V1.split("---", 2)[2]
-        _write(tmp_path, "projects/001-underwriting/ARC-001-ADMP-v3.0.md",
-               bad.replace("ARC-001-ADMP-v1.0", "ARC-001-ADMP-v3.0"))
+        _write(
+            tmp_path,
+            "projects/001-underwriting/ARC-001-ADMP-v3.0.md",
+            bad.replace("ARC-001-ADMP-v1.0", "ARC-001-ADMP-v3.0"),
+        )
         ctx = load_arckit_artifacts(str(tmp_path))
         admps = [r for r in ctx.records if r.type == "ADMP"]
         assert admps[0].version == "v3.0"
@@ -433,9 +455,11 @@ class TestValidation:
 
 # ── Extraction (§3.4) ────────────────────────────────────────────────────────
 
+
 class TestExtraction:
     def setup_method(self, method):
         import pytest
+
         self._tmp = pytest.importorskip("tempfile").TemporaryDirectory()
         self.root = Path(self._tmp.name)
         build_tree_a(self.root)
@@ -503,9 +527,11 @@ class TestExtraction:
 
 # ── Interview synthesis (§4.2) ───────────────────────────────────────────────
 
+
 class TestInterviewSynthesis:
     def setup_method(self, method):
         import pytest
+
         self._tmp = pytest.importorskip("tempfile").TemporaryDirectory()
         self.root = Path(self._tmp.name)
         build_tree_a(self.root)
@@ -517,24 +543,33 @@ class TestInterviewSynthesis:
     def test_all_contract_headings_present(self):
         notes = synthesize_interview_notes(self.ctx)
         for heading in (
-            "Project Overview", "Core Behavior", "Data Model", "API Surface",
-            "Stakeholders", "Success Criteria", "Constraints",
-            "Non-Functional Requirements", "Edge Cases",
-            "Architecture Principles", "Delivery Shape (Sprint Map)",
+            "Project Overview",
+            "Core Behavior",
+            "Data Model",
+            "API Surface",
+            "Stakeholders",
+            "Success Criteria",
+            "Constraints",
+            "Non-Functional Requirements",
+            "Edge Cases",
+            "Architecture Principles",
+            "Delivery Shape (Sprint Map)",
         ):
             assert f"## {heading}" in notes, f"missing §4.2 heading: {heading}"
 
     def test_deterministic(self):
-        assert synthesize_interview_notes(self.ctx) == synthesize_interview_notes(self.ctx)
+        assert synthesize_interview_notes(self.ctx) == synthesize_interview_notes(
+            self.ctx
+        )
 
     def test_content_from_artifacts(self):
         notes = synthesize_interview_notes(self.ctx)
-        assert "decisioning service" in notes          # ADMP §1
-        assert "BR-001" in notes                       # REQ BR
-        assert "FR-001" in notes                       # REQ FR
-        assert "Alice" in notes                        # stakeholder merge
-        assert "Sprint 0" in notes                     # OAAL handoff
-        assert "Zero Lock-In" in notes                 # PRIN
+        assert "decisioning service" in notes  # ADMP §1
+        assert "BR-001" in notes  # REQ BR
+        assert "FR-001" in notes  # REQ FR
+        assert "Alice" in notes  # stakeholder merge
+        assert "Sprint 0" in notes  # OAAL handoff
+        assert "Zero Lock-In" in notes  # PRIN
 
     def test_truncation_limits(self):
         synthesize_interview_notes(self.ctx)
@@ -544,6 +579,7 @@ class TestInterviewSynthesis:
 
 
 # ── Explicit artefact list (files= parameter) ─────────────────────────────────
+
 
 class TestFilesParameter:
     """Explicit artefact list input: `files=` bypasses glob discovery."""

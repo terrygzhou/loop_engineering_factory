@@ -555,6 +555,7 @@ def _pick_highest(paths: list[Path]) -> Path | None:
 
     return max(paths, key=key)
 
+
 def _pick_lite(paths: list[Path]) -> Path | None:
     """Select one OAA-ADM-lite candidate. Vision files carry no version in
     the filename: single candidate wins; ties fall back to mtime with an
@@ -602,9 +603,7 @@ def _first_mermaid(body: str) -> str:
     return m.group(1).strip() if m else ""
 
 
-def _oaa_header(
-    sections: list[tuple[int, str, str]], body: str
-) -> dict[str, str]:
+def _oaa_header(sections: list[tuple[int, str, str]], body: str) -> dict[str, str]:
     """OAA-style document header (OAAL/OAPR): 2-column header table near the
     top of the document, with a `**Label:** value` line fallback (OAPR
     blockquote headers). Keys are lowercase."""
@@ -619,9 +618,7 @@ def _oaa_header(
                 out[key.lower()] = val
     if "document_id" not in out or "status" not in out:
         # OAPR blockquote header: `**Document ID:** X | **Status:** DRAFT | ...`
-        head = "\n".join(
-            line.lstrip(">").lstrip() for line in body.splitlines()[:40]
-        )
+        head = "\n".join(line.lstrip(">").lstrip() for line in body.splitlines()[:40])
         for m in re.finditer(r"\*\*([A-Za-z][A-Za-z /&-]*?):\*\*\s*([^\n|]+)", head):
             key = _clean_value(m.group(1).strip().lower())
             val = _clean_value(m.group(2).strip())
@@ -911,7 +908,9 @@ def _oapr_mission(section_body: str) -> str:
         line for line in section_body.splitlines() if line.lstrip().startswith(">")
     ]
     if quote_lines:
-        text = " ".join(re.sub(r"^\s*>\s?", "", ln).strip() for ln in quote_lines).strip()
+        text = " ".join(
+            re.sub(r"^\s*>\s?", "", ln).strip() for ln in quote_lines
+        ).strip()
         if text:
             return text
     ps = paragraphs(section_body)
@@ -969,9 +968,7 @@ def _extract_oapr(body: str) -> dict[str, Any]:
         _oapr_mission(find_section(sections, "product mission statement") or "")
     )
     outcome = parse_md_table(find_section(sections, "product outcome") or "")
-    backlog = _oapr_backlog(
-        find_section(sections, "product backlog") or "", body
-    )
+    backlog = _oapr_backlog(find_section(sections, "product backlog") or "", body)
 
     # D1–D10 Discovery Dimensions coverage table when present; OAA-lite
     # documents carry §7 guardrail constraints instead (kept as dimensions).
@@ -1010,7 +1007,6 @@ def _extract_oapr(body: str) -> dict[str, Any]:
         "d_dimensions": d_table,
         "open_questions": open_questions,
     }
-
 
 
 def _oastr_waves(body: str) -> list[dict[str, Any]]:
@@ -1071,9 +1067,7 @@ def _trans_waves(body: str) -> list[dict[str, Any]]:
             "key_deliverables": [],
         }
         for line in block.splitlines():
-            lm = re.match(
-                r"^\s{0,1}-\s+\*\*(?P<k>[^*]+?)\*\*:?\s*(?P<v>.*)$", line
-            )
+            lm = re.match(r"^\s{0,1}-\s+\*\*(?P<k>[^*]+?)\*\*:?\s*(?P<v>.*)$", line)
             if lm:
                 key = lm.group("k").strip().lower()
                 val = lm.group("v").strip()
@@ -1097,8 +1091,10 @@ def _kv_table_rows(text: str) -> list[tuple[str, str]]:
     would misread that first row as column headers, so parse it directly."""
     lines = [ln for ln in (text or "").splitlines() if ln.strip()]
     for i, line in enumerate(lines):
-        if line.strip().startswith("|") and i + 1 < len(lines) and re.match(
-            r"^\s*\|[\s:\-|]+\|\s*$", lines[i + 1]
+        if (
+            line.strip().startswith("|")
+            and i + 1 < len(lines)
+            and re.match(r"^\s*\|[\s:\-|]+\|\s*$", lines[i + 1])
         ):
             out: list[tuple[str, str]] = []
             for r in [line] + [
@@ -1185,9 +1181,7 @@ def _extract_gapa(body: str) -> dict[str, Any]:
         "document_id": dc.get("document id", ""),
         "project": dc.get("project", ""),
         "status": dc.get("status", ""),
-        "gaps": table_to_rows(
-            find_section(sections, "capability gap matrix") or ""
-        ),
+        "gaps": table_to_rows(find_section(sections, "capability gap matrix") or ""),
         "risk_mappings": table_to_rows(find_section(sections, "gap-to-risk") or ""),
         "constraints": bullets(find_section(sections, "constraints") or ""),
     }
@@ -1206,12 +1200,8 @@ def _entity_rows(section_body: str) -> list[dict[str, Any]]:
         m = HEADING_RE.match(lines[i])
         if m:
             h = m.group(2).strip()
-            dm = re.match(
-                r"^(?:\d+\.)?\s*Domain\s*(\d+)?\s*:?\s*(.*)$", h, re.I
-            )
-            cur_domain = (
-                ((dm.group(2) or dm.group(1) or "").strip() if dm else "")
-            )
+            dm = re.match(r"^(?:\d+\.)?\s*Domain\s*(\d+)?\s*:?\s*(.*)$", h, re.I)
+            cur_domain = (dm.group(2) or dm.group(1) or "").strip() if dm else ""
             i += 1
             continue
         if lines[i].lstrip().startswith("|"):
@@ -1221,14 +1211,10 @@ def _entity_rows(section_body: str) -> list[dict[str, Any]]:
                 i += 1
             for r in parse_md_table("\n".join(tbl)):
                 nr = {k.lower(): v for k, v in r.items() if v}
-                name = _clean_value(
-                    nr.get("entity_name") or nr.get("entity") or ""
-                )
+                name = _clean_value(nr.get("entity_name") or nr.get("entity") or "")
                 if not name:
                     continue
-                nr = {
-                    k: _clean_value(v) or v for k, v in nr.items()
-                }
+                nr = {k: _clean_value(v) or v for k, v in nr.items()}
                 nr = {k: v for k, v in nr.items() if v and not _is_placeholder(v)}
                 if cur_domain and not nr.get("domain"):
                     nr["domain"] = cur_domain
@@ -1277,9 +1263,7 @@ def _extract_tech(body: str) -> dict[str, Any]:
         "document_id": dc.get("document id", ""),
         "status": dc.get("status", ""),
         "owner": dc.get("owner", ""),
-        "api_standards": table_to_rows(
-            find_section(sections, "api standards") or ""
-        ),
+        "api_standards": table_to_rows(find_section(sections, "api standards") or ""),
         "messaging_patterns": table_to_rows(
             find_section(sections, "messaging patterns") or ""
         ),
@@ -1314,9 +1298,7 @@ def _extract_oasec(body: str) -> dict[str, Any]:
             )
             or ""
         ),
-        "risks": table_to_rows(
-            find_section(sections, "risk assessment") or ""
-        ),
+        "risks": table_to_rows(find_section(sections, "risk assessment") or ""),
     }
 
 
@@ -1527,17 +1509,13 @@ def _validate_parsed(
 
     elif type_code == "OASTR":
         if not parsed.get("dimensions"):
-            problems.append(
-                "missing Strategy Canvas dimensions (OASTR required)"
-            )
+            problems.append("missing Strategy Canvas dimensions (OASTR required)")
     elif type_code == "TRANS":
         if not parsed.get("waves"):
             problems.append("no transition waves found (TRANS required)")
     elif type_code == "BPCM":
         if not any((parsed.get("hierarchy") or {}).values()):
-            problems.append(
-                "no capability hierarchy tables found (BPCM required)"
-            )
+            problems.append("no capability hierarchy tables found (BPCM required)")
     elif type_code == "GAPA":
         if not (
             parsed.get("gaps")
@@ -1907,7 +1885,9 @@ def load_arckit_artifacts(
         req_name = req.get("project") or req.get("h1_name", "")
         req_desc = req.get("business_context", "")
         ctx.project_description = (
-            f"{req_name}: {req_desc}" if req_name and req_desc else (req_name or req_desc)
+            f"{req_name}: {req_desc}"
+            if req_name and req_desc
+            else (req_name or req_desc)
         )
     else:
         ctx.project_description = oapr.get("mission", "")
@@ -1988,9 +1968,7 @@ def load_arckit_artifacts(
         ctx.strategy_waves = list(trans["waves"])
     bpcm_hierarchy = bpcm.get("hierarchy") or {}
     if bpcm and (
-        any(bpcm_hierarchy.values())
-        or bpcm.get("maturity")
-        or bpcm.get("value_stream")
+        any(bpcm_hierarchy.values()) or bpcm.get("maturity") or bpcm.get("value_stream")
     ):
         ctx.capabilities = {
             "hierarchy": bpcm_hierarchy,
@@ -1998,9 +1976,7 @@ def load_arckit_artifacts(
             "maturity": bpcm.get("maturity", []),
         }
     if gapa and (
-        gapa.get("gaps")
-        or gapa.get("risk_mappings")
-        or gapa.get("constraints")
+        gapa.get("gaps") or gapa.get("risk_mappings") or gapa.get("constraints")
     ):
         ctx.gaps = list(gapa.get("gaps", []))
         ctx.seeds["constraints"] += [
@@ -2124,9 +2100,7 @@ def _build_audit(ctx: ArcKitContext) -> dict[str, Any]:
         # W3: advisory "valuable but absent" list (drives the ARCH_REVIEW
         # missing_build_inputs channel); empty when every valuable type has a
         # valid record.
-        "valuable_absent": [
-            t for t in VALUABLE_ARTIFACT_TYPES if t not in valid_types
-        ],
+        "valuable_absent": [t for t in VALUABLE_ARTIFACT_TYPES if t not in valid_types],
     }
 
 
@@ -2273,13 +2247,10 @@ def synthesize_interview_notes(ctx: ArcKitContext) -> str:
                 cap_parts.append(f"**{lvl.upper()} hierarchy:**\n{rows_block(rows)}")
         if cap.get("maturity"):
             cap_parts.append(
-                "**Maturity (current -> target):**\n"
-                + rows_block(cap["maturity"])
+                "**Maturity (current -> target):**\n" + rows_block(cap["maturity"])
             )
         if cap.get("value_stream"):
-            cap_parts.append(
-                "**Value streams:**\n" + rows_block(cap["value_stream"])
-            )
+            cap_parts.append("**Value streams:**\n" + rows_block(cap["value_stream"]))
         section("Capabilities", "\n".join(cap_parts))
 
     if ctx.open_questions:

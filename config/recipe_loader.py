@@ -67,7 +67,7 @@ class Recipe:
             w.get("id")
             for w in (self.data.get("classification", {}).get("waves", []) or [])
         ]
-        recon = (self.data.get("gates", {}).get("reconciliation", {}) or {})
+        recon = self.data.get("gates", {}).get("reconciliation", {}) or {}
         cutover = self.data.get("cutover", {}) or {}
         rollback = self.data.get("rollback", {}) or {}
         return {

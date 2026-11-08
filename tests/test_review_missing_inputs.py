@@ -183,8 +183,13 @@ class TestMissingBuildInputsPayload:
         # is wrong by recompute; the field wins)
         audit["valuable_absent"] = ["OAPR"]
         review_module.review_node(
-            _review_state(artifacts={"plan": "p", "spec_refined": "s",
-                                     "discover_artifact_audit": json.dumps(audit)})
+            _review_state(
+                artifacts={
+                    "plan": "p",
+                    "spec_refined": "s",
+                    "discover_artifact_audit": json.dumps(audit),
+                }
+            )
         )
         items = captured["payload"]["missing_build_inputs"]
         assert any("OAPR" in i for i in items)

@@ -1,4 +1,5 @@
 """Tests for service/health.py — HTTP endpoints, metrics tracking."""
+
 import json
 import sys
 from http.server import HTTPServer
@@ -16,10 +17,13 @@ def _make_handler(path: str):
     """
     import socket
     from service.health import HealthHandler
+
     sock_a, sock_b = socket.socketpair()
     try:
         sock_a.settimeout(0.1)
-        sock_b.sendall(b"GET " + path.encode() + b" HTTP/1.1\r\nHost: localhost\r\n\r\n")
+        sock_b.sendall(
+            b"GET " + path.encode() + b" HTTP/1.1\r\nHost: localhost\r\n\r\n"
+        )
         # Third arg is typed BaseServer; None is fine at runtime (handler is
         # never served — we parse the request line, then mock the response).
         handler = HealthHandler(sock_a, ("127.0.0.1", 0), None)  # type: ignore[arg-type]
@@ -110,6 +114,7 @@ class TestHealthServer:
 
     def test_start_server_returns_server(self):
         import service.health as health
+
         old_server = health._health_server
         try:
             health._health_server = None
@@ -126,6 +131,7 @@ class TestHealthServer:
 
     def test_duplicate_start_skips(self):
         import service.health as health
+
         old_server = health._health_server
         try:
             existing = MagicMock()
@@ -139,6 +145,7 @@ class TestHealthServer:
 
     def test_shutdown_health_server(self):
         import service.health as health
+
         server_mock = MagicMock()
         old = health._health_server
         health._health_server = server_mock
@@ -152,6 +159,7 @@ class TestTrackWorkflow:
 
     def test_track_workflow_start(self):
         import service.health as health
+
         health.track_workflow_start("test-proj")
         assert "test-proj" in health._active_workflows
         assert len(health._active_workflows) == 1
@@ -159,6 +167,7 @@ class TestTrackWorkflow:
 
     def test_track_workflow_end(self):
         import service.health as health
+
         health.track_workflow_start("test-proj")
         health.track_workflow_end("test-proj", 2.5)
         assert "test-proj" not in health._active_workflows
@@ -166,16 +175,19 @@ class TestTrackWorkflow:
 
     def test_track_workflow_error(self):
         import service.health as health
+
         health.track_workflow_start("test-proj")
         health.track_workflow_error("test-proj")
         assert "test-proj" not in health._active_workflows
 
     def test_track_phase_success(self):
         import service.health as health
+
         health.track_phase("DISCOVER", 5.0, success=True)
 
     def test_track_phase_failure(self):
         import service.health as health
+
         health.track_phase("PLAN", 3.0, success=False)
 
 
@@ -184,10 +196,12 @@ class TestTrackLLM:
 
     def test_track_llm_success(self):
         import service.health as health
+
         health.track_llm("fabric-prompts", 2.0, success=True)
 
     def test_track_llm_error(self):
         import service.health as health
+
         health.track_llm("coding-principles", 5.0, success=False)
 
 
@@ -196,4 +210,5 @@ class TestSetCurrentPhase:
 
     def test_set_phase(self):
         import service.health as health
+
         health.set_current_phase("test-proj", "BUILD")

@@ -20,7 +20,9 @@ BUILD_REPORT_FILENAME = "build_report.json"
 
 # Canonical schema location, resolved relative to the repo root so the
 # parser and the CI contract check share one source of truth.
-_SCHEMA_PATH = Path(__file__).resolve().parent.parent.parent / "schemas" / "build_report.json"
+_SCHEMA_PATH = (
+    Path(__file__).resolve().parent.parent.parent / "schemas" / "build_report.json"
+)
 
 
 class BuildReportMissingError(Exception):
@@ -63,8 +65,8 @@ def _schema_valid(raw: dict) -> bool:
     props = {
         "status": {"type": "string"},
         "test_results": {"type": ["string", "null"]},
-        "files": {"type": ["array","null"]},
-        "errors": {"type": ["array","null"]},
+        "files": {"type": ["array", "null"]},
+        "errors": {"type": ["array", "null"]},
     }
     schema["properties"] = props
     validator = jsonschema.Draft7Validator(schema)

@@ -47,8 +47,12 @@ def test_schema_file_is_valid_draft7():
 def test_schema_producer_side_validates_good_manifest():
     schema = _load_schema()
     validator = jsonschema.Draft7Validator(schema)
-    good = {"status": "pass", "test_results": "12 passed",
-            "files": ["a.py"], "errors": []}
+    good = {
+        "status": "pass",
+        "test_results": "12 passed",
+        "files": ["a.py"],
+        "errors": [],
+    }
     validator.validate(good)
 
 
@@ -70,8 +74,10 @@ def test_schema_rejects_missing_status():
 
 
 def test_lef_reader_parses_valid_manifest(tmp_path):
-    p = _write(tmp_path, {"status": "fail", "test_results": "",
-                          "files": [], "errors": ["boom"]})
+    p = _write(
+        tmp_path,
+        {"status": "fail", "test_results": "", "files": [], "errors": ["boom"]},
+    )
     parsed = ob._parse_build_report(p)
     assert parsed["build_status"] == "fail"
     assert parsed["errors"] == ["boom"]
@@ -112,6 +118,7 @@ def test_schema_is_shared_single_source_of_truth():
     schema = ob._load_build_report_schema()
     assert schema["properties"]["status"]["enum"] == ["pass", "fail", "partial"]
     assert schema["$id"].endswith("build_report.json")
+
 
 # ── T3: CI contract check — both producers agree on the shared schema ─
 

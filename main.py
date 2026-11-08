@@ -75,7 +75,9 @@ def main():
         if e.errno == 98:  # Address already in use — entrypoint already started it
             logger.info("Health server already running (skipping)")
         elif e.errno == 1:  # EPERM — sandbox blocks socket bind; non-fatal
-            logger.info("Health server unavailable (socket blocked); continuing without it")
+            logger.info(
+                "Health server unavailable (socket blocked); continuing without it"
+            )
         else:
             raise
     logger.info("CLI starting")
@@ -114,7 +116,9 @@ def main():
     mode = "IMPROVE" if args.improve else "NEW"
     print(f"\n=== Loop Engineering — {mode} [{name}] ===")
 
-    runner = WorkflowRunner(auto_approve=args.auto_approve, force_interactive=args.interactive)
+    runner = WorkflowRunner(
+        auto_approve=args.auto_approve, force_interactive=args.interactive
+    )
     result = runner.run_interactive(
         project_name=name,
         context_folder=context,

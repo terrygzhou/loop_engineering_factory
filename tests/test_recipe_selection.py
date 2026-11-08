@@ -130,8 +130,9 @@ class TestExecutorSeedsRunMode:
     def test_run_mode_is_carried(self):
         from graph.executor import build_executor_state
 
-        state = build_executor_state(cycle_id="1", project_name="x",
-                                     run_mode="brownfield-migration")
+        state = build_executor_state(
+            cycle_id="1", project_name="x", run_mode="brownfield-migration"
+        )
         assert state["run_mode"] == "brownfield-migration"
 
     def test_state_schema_declares_run_mode_and_recipe(self):

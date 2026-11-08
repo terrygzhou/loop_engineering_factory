@@ -244,7 +244,12 @@ def test_discover_build_context_json_shape():
         "notes here",
         "Proj",
         "desc",
-        {"project_type": "python", "tree": {"src": {"type": "dir"}}, "dependencies": {"x": "1"}, "specs": {}},
+        {
+            "project_type": "python",
+            "tree": {"src": {"type": "dir"}},
+            "dependencies": {"x": "1"},
+            "specs": {},
+        },
         None,
     )
     parsed = json.loads(ctx)
@@ -271,13 +276,22 @@ def test_build_legacy_route_build_four_paths():
     # CREATE_BACKLOG → IMPLEMENT
     assert route_build({**base, "sub_phase": "CREATE_BACKLOG"}) == "IMPLEMENT"
     # UNIT_TEST with all items done → INT_TEST
-    assert route_build(
-        {**base, "sub_phase": "UNIT_TEST", "backlog": [], "backlog_idx": 0}
-    ) == "INT_TEST"
+    assert (
+        route_build({**base, "sub_phase": "UNIT_TEST", "backlog": [], "backlog_idx": 0})
+        == "INT_TEST"
+    )
     # UNIT_TEST with items remaining → IMPLEMENT (loop)
-    assert route_build(
-        {**base, "sub_phase": "UNIT_TEST", "backlog": [{"status": "pending"}], "backlog_idx": 0}
-    ) == "IMPLEMENT"
+    assert (
+        route_build(
+            {
+                **base,
+                "sub_phase": "UNIT_TEST",
+                "backlog": [{"status": "pending"}],
+                "backlog_idx": 0,
+            }
+        )
+        == "IMPLEMENT"
+    )
     # SEED → DEPLOY_GATE
     assert route_build({**base, "sub_phase": "SEED"}) == "DEPLOY_GATE"
     # UAT → END
@@ -359,7 +373,13 @@ def test_build_legacy_superapp_scripted_no_cases(tmp_path, monkeypatch):
     (project_dir / "build").mkdir()
     # Write a minimal test-cases.json
     cases = [
-        {"name": "home", "type": "endpoint", "path": "/", "method": "GET", "expected": {"status_code": 200}}
+        {
+            "name": "home",
+            "type": "endpoint",
+            "path": "/",
+            "method": "GET",
+            "expected": {"status_code": 200},
+        }
     ]
     (project_dir / "build" / "test-cases.json").write_text(_json.dumps(cases))
 
@@ -384,5 +404,3 @@ def test_build_legacy_superapp_scripted_no_cases(tmp_path, monkeypatch):
     assert results[0]["status"] == "passed"
     # Results file written
     assert (output_dir / "test_results.json").exists()
-
-

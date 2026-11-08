@@ -154,6 +154,7 @@ class TestDiscoverArcKit:
 
 # ── Explicit artefact list input (option 1+2) ─────────────────────────────────
 
+
 class TestDiscoverArcKitArtifactList:
     """Explicit artefact list: `arckit_artifacts` state key + HIL setup field.
 
@@ -292,9 +293,7 @@ class TestDiscoverBuildContextKeys:
         monkeypatch.setattr(
             "graph.nodes.discover._refine_idea", lambda *a, **k: "[MOCK-REFINE]"
         )
-        monkeypatch.setattr(
-            "graph.nodes.discover._build_context", lambda *a, **k: "{}"
-        )
+        monkeypatch.setattr("graph.nodes.discover._build_context", lambda *a, **k: "{}")
         monkeypatch.setattr(
             "graph.nodes.discover._generate_requirement_via_fabric",
             lambda *a, **k: "# Mock requirement\n",

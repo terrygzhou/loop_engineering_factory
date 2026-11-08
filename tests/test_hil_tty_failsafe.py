@@ -9,6 +9,7 @@ warning and falls through to the auto-approve-style generated defaults
 When a TTY *is* present, the fail-safe must NOT trigger: ``_hil_cli_sync``
 is invoked via ``run_in_executor``.
 """
+
 import asyncio
 from unittest.mock import patch
 
@@ -50,9 +51,7 @@ def test_hil_cli_with_tty_routes_to_cli_sync():
     sentinel = {"approved": True, "_via": "cli_sync"}
 
     async def main():
-        with patch.object(
-            runner, "_hil_cli_sync", return_value=sentinel
-        ) as sync_spy:
+        with patch.object(runner, "_hil_cli_sync", return_value=sentinel) as sync_spy:
             result = await runner._hil_cli("VERIFY", state, hil_type=None)
         assert sync_spy.called
         assert result is sentinel

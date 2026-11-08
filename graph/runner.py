@@ -272,10 +272,10 @@ def build_resume_payload(
             user_input = {"interview_notes": str(user_input)}
         if hil_type == "project_setup":
             notes = ""
-            resume = {
+            resume: dict[str, Any] = {
                 "human_approval_required": False,
             }
-            update = {"discover_setup_done": True}
+            update: dict[str, Any] = {"discover_setup_done": True}
             for key in ("project_name", "project_description", "context_folder"):
                 value = user_input.get(key)
                 if key in user_input:
@@ -296,13 +296,13 @@ def build_resume_payload(
 
     if phase == "ARCH_REVIEW":
         approved, feedback = _parse_approval(user_input)
-        resume: dict = {"approved": approved, "feedback": feedback}
+        arch_resume: dict[str, Any] = {"approved": approved, "feedback": feedback}
         # Forward build_mode (openhands | subgraph) when the HIL form supplied it
         if isinstance(user_input, dict):
             bm = user_input.get("build_mode")
             if bm in ("openhands", "subgraph"):
-                resume["build_mode"] = bm
-        return resume, None
+                arch_resume["build_mode"] = bm
+        return arch_resume, None
 
     # Generic HIL phase (e.g. REFLECT)
     if isinstance(user_input, dict) and "approved" in user_input:

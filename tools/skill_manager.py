@@ -86,30 +86,48 @@ def list_skills() -> List[Dict[str, Any]]:
     # Names the graph actively loads (PHASE_SKILL_MAP: all ✅ rows, plus the
     # local custom skills wired into VERIFY/SHIP/PLAN).
     active = {
-        "interview-me", "fabric-prompts", "coding-principles", "idea-refine",
-        "spec-driven-development", "source-driven-development", "api-and-interface-design",
-        "planning-and-task-breakdown", "doubt-driven-development", "architecture-diagram-generator",
-        "incremental-implementation", "frontend-ui-engineering", "test-driven-development",
-        "ai-workflow-data-seeding", "uat-workflow", "security-and-hardening",
-        "pre-commit-review", "observability-and-instrumentation", "shipping-and-launch",
-        "production-deployment", "git-workflow",
+        "interview-me",
+        "fabric-prompts",
+        "coding-principles",
+        "idea-refine",
+        "spec-driven-development",
+        "source-driven-development",
+        "api-and-interface-design",
+        "planning-and-task-breakdown",
+        "doubt-driven-development",
+        "architecture-diagram-generator",
+        "incremental-implementation",
+        "frontend-ui-engineering",
+        "test-driven-development",
+        "ai-workflow-data-seeding",
+        "uat-workflow",
+        "security-and-hardening",
+        "pre-commit-review",
+        "observability-and-instrumentation",
+        "shipping-and-launch",
+        "production-deployment",
+        "git-workflow",
     }
     registry = build_skill_registry(str(_skills_dir()))
     out: List[Dict[str, Any]] = []
     for name, skill in sorted(registry.items()):
-        out.append({
-            "name": skill.get("name", name),
-            "version": skill.get("version", "1.0.0"),
-            "path": skill.get("path", ""),
-            "description": skill.get("description", ""),
-            "triggers": skill.get("triggers", []),
-            "category": skill.get("category", ""),
-            "active_in_graph": name in active,
-        })
+        out.append(
+            {
+                "name": skill.get("name", name),
+                "version": skill.get("version", "1.0.0"),
+                "path": skill.get("path", ""),
+                "description": skill.get("description", ""),
+                "triggers": skill.get("triggers", []),
+                "category": skill.get("category", ""),
+                "active_in_graph": name in active,
+            }
+        )
     return out
 
 
-def register_skill(name: str, content: str, *, source: str = "manual") -> Dict[str, Any]:
+def register_skill(
+    name: str, content: str, *, source: str = "manual"
+) -> Dict[str, Any]:
     """Write a new skill from raw SKILL.md text and return the registry entry.
 
     ``content`` must contain valid YAML frontmatter with a ``name`` field.
@@ -167,16 +185,24 @@ def _git_clone_or_pull(repo: str, ref: str, dest: Path) -> None:
     if not dest.exists():
         cmd = ["git", "clone", "--depth", "1", "--branch", ref, repo, str(dest)]
         try:
-            subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=timeout)
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired,
-                FileNotFoundError) as e:
+            subprocess.run(
+                cmd, check=True, capture_output=True, text=True, timeout=timeout
+            )
+        except (
+            subprocess.CalledProcessError,
+            subprocess.TimeoutExpired,
+            FileNotFoundError,
+        ) as e:
             raise SkillUpdateError(f"git clone failed for {repo}@{ref}: {e}") from e
         return
 
     try:
         subprocess.run(
             ["git", "-C", str(dest), "fetch", "--depth", "1", "origin", ref],
-            check=True, capture_output=True, text=True, timeout=timeout,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
         )
         # fetch --depth 1 rewrites origin/<ref> (forced update), leaving the
         # local <ref> branch diverged — `checkout <ref>` is then a no-op and
@@ -185,10 +211,16 @@ def _git_clone_or_pull(repo: str, ref: str, dest: Path) -> None:
         # exists under that name).
         subprocess.run(
             ["git", "-C", str(dest), "reset", "--hard", f"origin/{ref}"],
-            check=True, capture_output=True, text=True, timeout=timeout,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
         )
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired,
-            FileNotFoundError) as e:
+    except (
+        subprocess.CalledProcessError,
+        subprocess.TimeoutExpired,
+        FileNotFoundError,
+    ) as e:
         raise SkillUpdateError(f"git pull failed for {repo}@{ref}: {e}") from e
 
 
@@ -213,7 +245,9 @@ def update_skill(
     """
     sources = _load_sources()
     if not sources:
-        raise SkillUpdateError("No skill sources configured (config/skill_sources.yaml empty)")
+        raise SkillUpdateError(
+            "No skill sources configured (config/skill_sources.yaml empty)"
+        )
 
     chosen = None
     for src in sources:
@@ -257,13 +291,27 @@ def sync_from_sources() -> List[Dict[str, Any]]:
             _git_clone_or_pull(src.get("repo", ""), ref, dest)
             skills_dir_in_repo = dest / "skills"
             if skills_dir_in_repo.is_dir():
-                skills_list = [p.name for p in skills_dir_in_repo.iterdir() if p.is_dir()]
+                skills_list = [
+                    p.name for p in skills_dir_in_repo.iterdir() if p.is_dir()
+                ]
         for skill_name in skills_list:
             try:
                 entry = update_skill(skill_name, source=src_name, ref=ref)
-                results.append({"name": skill_name, "source": src_name, "ref": ref,
-                               "status": f"updated (v{entry.get('version', '?')})"})
+                results.append(
+                    {
+                        "name": skill_name,
+                        "source": src_name,
+                        "ref": ref,
+                        "status": f"updated (v{entry.get('version', '?')})",
+                    }
+                )
             except SkillUpdateError as e:
-                results.append({"name": skill_name, "source": src_name, "ref": ref,
-                               "status": f"error: {e}"})
+                results.append(
+                    {
+                        "name": skill_name,
+                        "source": src_name,
+                        "ref": ref,
+                        "status": f"error: {e}",
+                    }
+                )
     return results

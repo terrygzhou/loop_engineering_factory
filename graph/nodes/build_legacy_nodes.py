@@ -45,7 +45,9 @@ class BuildSubState(TypedDict):
     spec_text: str  # Refined spec
     tasks_text: str  # Task breakdown text
     skills: dict  # Skill registry
-    backlog: list[dict]  # Backlog items with status ("completed"/"failed"/"skipped"/"in-progress")
+    backlog: list[
+        dict
+    ]  # Backlog items with status ("completed"/"failed"/"skipped"/"in-progress")
     backlog_idx: int  # Index of current item being worked on
     impl_plan: str  # Implementation plan
     current_code: str  # Code generated for current item
@@ -340,7 +342,9 @@ def implement_node(state: BuildSubState) -> BuildSubState:
             "Output ONLY the file/command blocks — do not repeat or explain "
             "these instructions."
         )
-        test_code = _invoke_skill(tdd_skill["content"], tdd_task, item_code, llm=None) or ""
+        test_code = (
+            _invoke_skill(tdd_skill["content"], tdd_task, item_code, llm=None) or ""
+        )
 
     state["current_code"] = item_code
     state["test_code"] = test_code
@@ -417,8 +421,7 @@ def unit_test_node(state: BuildSubState) -> BuildSubState:
     written, rejected = write_files_to_project(files, docker_proj)
     if rejected:
         state["errors"].extend(
-            f"Item {item['id']}: rejected unsafe generated path {p!r}"
-            for p in rejected
+            f"Item {item['id']}: rejected unsafe generated path {p!r}" for p in rejected
         )
         state["errors"] = state["errors"][-bounds.feedback.max_error_entries :]
     writer(
@@ -903,7 +906,9 @@ def deploy_gate_node(state: BuildSubState) -> BuildSubState:
         )
         state["uat_result"] = "skip"
         state["uat_output"] = "DEPLOY_GATE failed: container not running"
-        state["uat_pass_rate"] = 0.0  # skip: deployment not verified; VERIFY gate (Decision 2) owns the pass/fail verdict
+        state["uat_pass_rate"] = (
+            0.0  # skip: deployment not verified; VERIFY gate (Decision 2) owns the pass/fail verdict
+        )
         state["sub_phase"] = "DEPLOY_GATE"
         return state
 
@@ -925,7 +930,9 @@ def deploy_gate_node(state: BuildSubState) -> BuildSubState:
         )
         state["uat_result"] = "skip"
         state["uat_output"] = f"DEPLOY_GATE failed: HTTP {health_out.strip()}"
-        state["uat_pass_rate"] = 0.0  # skip: deployment not verified; VERIFY gate (Decision 2) owns the pass/fail verdict
+        state["uat_pass_rate"] = (
+            0.0  # skip: deployment not verified; VERIFY gate (Decision 2) owns the pass/fail verdict
+        )
         state["sub_phase"] = "DEPLOY_GATE"
         return state
 
@@ -1109,9 +1116,12 @@ def security_review_node(state: BuildSubState) -> BuildSubState:
             "Report findings and score the security posture.\n"
         )
 
-        result = _invoke_skill(
-            security_skill["content"], task, f"Project: {project_path}", llm=None
-        ) or ""
+        result = (
+            _invoke_skill(
+                security_skill["content"], task, f"Project: {project_path}", llm=None
+            )
+            or ""
+        )
         state["security_review"] = result[:5000]
         writer(
             {
@@ -1155,9 +1165,12 @@ def code_review_node(state: BuildSubState) -> BuildSubState:
             "Report findings and score the code quality.\n"
         )
 
-        result = _invoke_skill(
-            review_skill["content"], task, f"Project: {project_path}", llm=None
-        ) or ""
+        result = (
+            _invoke_skill(
+                review_skill["content"], task, f"Project: {project_path}", llm=None
+            )
+            or ""
+        )
         state.setdefault("code_review", "")
         state["code_review"] = result[: state["skills"].get("max_review_chars", 5000)]
         writer(

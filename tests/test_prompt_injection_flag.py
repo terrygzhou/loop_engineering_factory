@@ -4,6 +4,7 @@ Documents the advisory-only security posture: the function does NOT strip or
 block content — it annotates known patterns and wraps the context between
 explicit delimiters so the LLM can distinguish instructions from data.
 """
+
 from tools.llm import (
     _PROMPT_INJECTION_PATTERNS,
     _sanitize_user_input,

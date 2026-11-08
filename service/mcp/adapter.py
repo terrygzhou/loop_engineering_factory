@@ -111,7 +111,10 @@ class _McpEvents(WorkflowEvents):
         self._emit("resumed", phase=pause.phase, hil_type=pause.hil_type)
 
     async def on_complete(self, final_state) -> None:
-        self._emit("complete", phase=self._last_chunk.get("phase") if self._last_chunk else None)
+        self._emit(
+            "complete",
+            phase=self._last_chunk.get("phase") if self._last_chunk else None,
+        )
 
     async def on_error(self, error: BaseException) -> None:
         self._emit("error", error=str(error), type=type(error).__name__)
@@ -121,7 +124,6 @@ class _McpEvents(WorkflowEvents):
 
     async def on_aborted(self) -> None:
         self._emit("aborted")
-
 
 
 @dataclass
@@ -323,8 +325,12 @@ class LefMcpAdapter:
                     "checkpoint_id": run_id,
                     "next_phase": merged.get("next_phase"),
                     "artifacts": merged.get("artifacts", {}),
-                    "loop_counts": (merged.get("artifacts") or {}).get("loop_counts", {}),
-                    "verify_status": (merged.get("artifacts") or {}).get("verify_status"),
+                    "loop_counts": (merged.get("artifacts") or {}).get(
+                        "loop_counts", {}
+                    ),
+                    "verify_status": (merged.get("artifacts") or {}).get(
+                        "verify_status"
+                    ),
                     "interrupt_payload": _extract_interrupt_payload(pause),
                     "error": merged.get("error"),
                     "origin": "mcp",
@@ -352,16 +358,18 @@ class LefMcpAdapter:
                     )
                 except Exception:  # noqa: BLE001 — fall back to the stream tail
                     final_values = {}
-                merged = _merge_state(
-                    {"values": final_values}, completed_state or {}
-                )
+                merged = _merge_state({"values": final_values}, completed_state or {})
                 entry.payload = {
                     "status": "completed",
                     "checkpoint_id": run_id,
                     "next_phase": merged.get("next_phase"),
                     "artifacts": merged.get("artifacts", {}),
-                    "loop_counts": (merged.get("artifacts") or {}).get("loop_counts", {}),
-                    "verify_status": (merged.get("artifacts") or {}).get("verify_status"),
+                    "loop_counts": (merged.get("artifacts") or {}).get(
+                        "loop_counts", {}
+                    ),
+                    "verify_status": (merged.get("artifacts") or {}).get(
+                        "verify_status"
+                    ),
                     "interrupt_payload": None,
                     "error": merged.get("error"),
                     "origin": "mcp",
@@ -399,8 +407,8 @@ class LefMcpAdapter:
                 "status": "unknown",
                 "checkpoint_id": checkpoint_id,
                 "note": "no in-adapter record for this run (server restart or a "
-                        "different server process); the run itself may still be "
-                        "trackable via the LEF checkpointer",
+                "different server process); the run itself may still be "
+                "trackable via the LEF checkpointer",
                 "origin": "mcp",
                 "run_id": checkpoint_id,
             }
@@ -412,7 +420,9 @@ class LefMcpAdapter:
             "run_id": checkpoint_id,
         }
         if entry.payload is not None:
-            out.update({key: val for key, val in entry.payload.items() if key != "status"})
+            out.update(
+                {key: val for key, val in entry.payload.items() if key != "status"}
+            )
         if entry.error is not None:
             out["error"] = entry.error
         return out
@@ -441,16 +451,14 @@ class LefMcpAdapter:
 
         existing = await self._peek_state(checkpoint_id)
         if existing is None:
-            raise UnknownRunError(
-                f"no saved checkpoint for run_id={checkpoint_id!r}"
-            )
+            raise UnknownRunError(f"no saved checkpoint for run_id={checkpoint_id!r}")
 
         # Build the resume payload up front so a bad answers dict fails
         # *inside the tool call*, not silently in the background task.
         resume_data, update_data = _resume_payload_from_answers(
             checkpoint_id, answers or {}, self.auto_approve, existing
         )
-        current_input = Command(resume=[resume_data], update=update_data)
+        current_input: Any = Command(resume=[resume_data], update=update_data)
 
         entry = _BackgroundRun()
         self._background[checkpoint_id] = entry
@@ -485,8 +493,12 @@ class LefMcpAdapter:
                         "checkpoint_id": checkpoint_id,
                         "next_phase": merged.get("next_phase"),
                         "artifacts": merged.get("artifacts", {}),
-                        "loop_counts": (merged.get("artifacts") or {}).get("loop_counts", {}),
-                        "verify_status": (merged.get("artifacts") or {}).get("verify_status"),
+                        "loop_counts": (merged.get("artifacts") or {}).get(
+                            "loop_counts", {}
+                        ),
+                        "verify_status": (merged.get("artifacts") or {}).get(
+                            "verify_status"
+                        ),
                         "interrupt_payload": _extract_interrupt_payload(pause),
                         "error": merged.get("error"),
                         "origin": "mcp",
@@ -500,8 +512,12 @@ class LefMcpAdapter:
                         "checkpoint_id": checkpoint_id,
                         "next_phase": merged.get("next_phase"),
                         "artifacts": merged.get("artifacts", {}),
-                        "loop_counts": (merged.get("artifacts") or {}).get("loop_counts", {}),
-                        "verify_status": (merged.get("artifacts") or {}).get("verify_status"),
+                        "loop_counts": (merged.get("artifacts") or {}).get(
+                            "loop_counts", {}
+                        ),
+                        "verify_status": (merged.get("artifacts") or {}).get(
+                            "verify_status"
+                        ),
                         "interrupt_payload": None,
                         "error": merged.get("error"),
                         "origin": "mcp",

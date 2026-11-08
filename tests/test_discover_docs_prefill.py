@@ -117,9 +117,7 @@ class TestDocPrefill:
         assert len(payload["questions"]) >= 6  # full list, unchanged
         assert result["interview_notes"] == "Human interview notes"
 
-    def test_docs_prefill_answers_and_trims_questions(
-        self, tmp_path, mock_llm
-    ):
+    def test_docs_prefill_answers_and_trims_questions(self, tmp_path, mock_llm):
         ctx = _plain_doc_tree(tmp_path)
         state = {
             "context_folder": str(ctx),
@@ -202,7 +200,8 @@ class TestDocPrefill:
         result = _run(tmp_path, state)
         assert "Auto-Interview:" in result["interview_notes"]
         prefill_calls = [
-            c for c in mock_llm.get("calls", [])
+            c
+            for c in mock_llm.get("calls", [])
             if c[0] and c[0][0] == "You are an expert requirements extractor."
         ]
         assert not prefill_calls  # doc-prefill LLM never ran

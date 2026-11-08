@@ -11,9 +11,7 @@ from unittest.mock import MagicMock, patch
 
 def _spec_with_block(cases):
     body = "## User stories\n- As a user I want to pay online\n\n"
-    block = json.dumps(
-        {"acceptance_tests": cases}, indent=2
-    )
+    block = json.dumps({"acceptance_tests": cases}, indent=2)
     return body + "```json\n" + block + "\n```\n"
 
 
@@ -58,7 +56,10 @@ def test_parse_malformed_shape_returns_none():
     empty = {"acceptance_tests": []}
     assert parse_acceptance_block("x ```json\n" + json.dumps(empty) + "\n``` y") is None
     not_a_list = {"acceptance_tests": {"AT-01": "..."}}
-    assert parse_acceptance_block("x ```json\n" + json.dumps(not_a_list) + "\n``` y") is None
+    assert (
+        parse_acceptance_block("x ```json\n" + json.dumps(not_a_list) + "\n``` y")
+        is None
+    )
 
 
 def test_parse_first_valid_block_wins():
@@ -66,9 +67,7 @@ def test_parse_first_valid_block_wins():
 
     good = json.dumps({"acceptance_tests": PASS_CASES})
     bad = json.dumps({"acceptance_tests": "nope"})
-    spec = (
-        "before\n```json\n" + bad + "\n```\nmiddle\n```json\n" + good + "\n```\n"
-    )
+    spec = "before\n```json\n" + bad + "\n```\nmiddle\n```json\n" + good + "\n```\n"
     assert parse_acceptance_block(spec) == PASS_CASES
 
 
@@ -84,7 +83,9 @@ def test_confidence_rewards_well_formed_block():
 
     body = "Project spec content. " * 20  # >100 chars
     base = _estimate_spec_confidence({"spec_refined": body})
-    richer = _estimate_spec_confidence({"spec_refined": _spec_with_block(PASS_CASES) + body})
+    richer = _estimate_spec_confidence(
+        {"spec_refined": _spec_with_block(PASS_CASES) + body}
+    )
     assert richer > base
 
 
@@ -100,7 +101,11 @@ def test_confidence_unchanged_when_block_invalid():
 def test_spec_context_includes_nfr_constraints_when_set():
     from graph.nodes.define import _build_spec_context
 
-    state = {"artifacts": {"arckit_nfr_constraints": json.dumps({"use_cases": ["Pay online"]})}}
+    state = {
+        "artifacts": {
+            "arckit_nfr_constraints": json.dumps({"use_cases": ["Pay online"]})
+        }
+    }
     ctx = _build_spec_context(state, "interview notes", "", "")
     assert "NFR constraints" in ctx
     assert "Pay online" in ctx
@@ -138,7 +143,7 @@ def _patched_verify(tmp_path):
     """Patch writer/audit/skill-registry/test-infra; yield the infra patcher."""
     stack = patch.multiple(
         "graph.nodes.verify",
-        safe_stream_writer=lambda: (lambda x: None),
+        safe_stream_writer=lambda: lambda x: None,
         AuditLog=MagicMock(),
         build_skill_registry=lambda *a, **k: {},  # no-skill branch: no LLM
     )
@@ -194,7 +199,9 @@ def test_verify_fail_on_acceptance_failure_alone(tmp_path):
 def test_verify_fail_when_both_test_and_acceptance_fail(tmp_path):
     (tmp_path / "app.py").write_text("print('hi')\n")
     infra = {"pytest": {"failures": 2, "passed": 4}, "ruff": None, "mypy": None}
-    out = _run_verify(tmp_path, {"spec_refined": _spec_with_block(MIXED_CASES)}, infra=infra)
+    out = _run_verify(
+        tmp_path, {"spec_refined": _spec_with_block(MIXED_CASES)}, infra=infra
+    )
     assert out["artifacts"]["verify_status"] == "fail"
 
 
@@ -321,7 +328,13 @@ def _prompt(artifacts):
 
 def test_retry_prompt_lists_failing_acceptance_tests():
     results = {
-        "AT-01": {"id": "AT-01", "check": "true", "expect": "ok", "passed": True, "output": ""},
+        "AT-01": {
+            "id": "AT-01",
+            "check": "true",
+            "expect": "ok",
+            "passed": True,
+            "output": "",
+        },
         "AT-02": {
             "id": "AT-02",
             "check": "pytest -q tests/test_pay.py",
@@ -329,7 +342,13 @@ def test_retry_prompt_lists_failing_acceptance_tests():
             "passed": False,
             "output": "1 failed",
         },
-        "AT-03": {"id": "AT-03", "check": "ruff check .", "expect": "clean", "passed": False, "output": "E501"},
+        "AT-03": {
+            "id": "AT-03",
+            "check": "ruff check .",
+            "expect": "clean",
+            "passed": False,
+            "output": "E501",
+        },
     }
     prompt = _prompt(
         {

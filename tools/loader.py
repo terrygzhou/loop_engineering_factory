@@ -93,6 +93,7 @@ def load_skills(skills_dir: str = "") -> List[Dict[str, Any]]:
 # ── Cached registry (singleton, hot-reload on file change) ──
 _registry: Dict[str, Dict[str, Any]] = {}
 _registry_mtime: float = 0.0
+_registry_dir: str = ""
 
 
 def build_skill_registry(skills_dir: Optional[str] = None) -> Dict[str, Dict[str, Any]]:
@@ -100,7 +101,7 @@ def build_skill_registry(skills_dir: Optional[str] = None) -> Dict[str, Dict[str
     Build a name→skill registry for fast lookup.
     Cached — reloads only when skill files have changed.
     """
-    global _registry, _registry_mtime
+    global _registry, _registry_mtime, _registry_dir
 
     # Determine skills directory — local first
     if skills_dir is None:
@@ -119,7 +120,10 @@ def build_skill_registry(skills_dir: Optional[str] = None) -> Dict[str, Dict[str
     except Exception:
         latest = 0.0
 
-    if _registry and latest <= _registry_mtime:
+    # Key the cache on the resolved skills dir: an mtime-only check would let
+    # a registry built from a different dir (e.g. a tmp dir in tests) shadow
+    # a newer request for the local skills dir.
+    if _registry and str(skills_path) == _registry_dir and latest <= _registry_mtime:
         return _registry
 
     new_registry = {}
@@ -128,6 +132,7 @@ def build_skill_registry(skills_dir: Optional[str] = None) -> Dict[str, Dict[str
         new_registry[skill["name"]] = skill
     _registry = new_registry
     _registry_mtime = latest
+    _registry_dir = str(skills_path)
 
     # Save skills index for versioning
     _save_skills_index(_registry)

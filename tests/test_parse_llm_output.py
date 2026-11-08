@@ -13,13 +13,20 @@ from graph.nodes.build_helpers import _is_safe_relative_path, parse_llm_output
 
 # ── _is_safe_relative_path: valid shapes ──
 
+
 def test_valid_relative_paths_accepted():
-    for p in ("app/services/foo.py", "tests/test_foo.py", "main.py",
-              "a/b/c/d.yaml", "src/__init__.py"):
+    for p in (
+        "app/services/foo.py",
+        "tests/test_foo.py",
+        "main.py",
+        "a/b/c/d.yaml",
+        "src/__init__.py",
+    ):
         assert _is_safe_relative_path(p) is True, p
 
 
 # ── _is_safe_relative_path: rejected shapes ──
+
 
 def test_rejects_absolute_paths():
     for p in ("/etc/passwd", "/abs/file.py", "C:\\windows\\system32\\cmd.exe"):
@@ -44,8 +51,7 @@ def test_rejects_dotdot_components():
 
 
 def test_rejects_control_characters():
-    for p in ("app/foo\n.py", "a/b\0.py", "app/f\tile.py", "a/b\r.py",
-              "app/f\\ile.py"):
+    for p in ("app/foo\n.py", "a/b\0.py", "app/f\tile.py", "a/b\r.py", "app/f\\ile.py"):
         assert _is_safe_relative_path(p) is False, repr(p)
 
 
@@ -66,6 +72,7 @@ def test_rejects_empty():
 
 
 # ── parse_llm_output: FILE branch gates on the sanitizer ──
+
 
 def _file_block(path: str, code: str = "print(1)\n") -> str:
     return f"=== FILE: {path} ===\n```python\n{code}```"
@@ -116,6 +123,7 @@ def test_bare_block_inferred_path_gates_too():
 
 # ── write_files_to_project: defense-in-depth (D1b) ──
 
+
 def test_write_files_reports_rejected_paths(tmp_path):
     from graph.nodes.build_helpers import write_files_to_project
 
@@ -141,6 +149,7 @@ def test_write_files_still_rejects_realpath_escape(tmp_path):
 
 # ── D1-prompt: BUILD prompt uses angle-bracket placeholders, never a bare
 #    `path/to/file.py` literal the LLM would echo back into a FILE block ──
+
 
 def test_build_prompts_use_template_placeholders():
     import inspect

@@ -127,14 +127,16 @@ class WorkflowState(TypedDict):
 # TypedDict. Overlap with node-returned keys is allowed (e.g.
 # ``config_version`` is returned by SHIP as a forward-compat seed;
 # ``cycle_id`` / ``trace_id`` are audit inputs).
-INPUT_ONLY_KEYS: frozenset[str] = frozenset({
-    "skip_discover",
-    "improve_mode",
-    "force_hil",
-    "auto_approve_override",
-    "arckit_artifacts",
-    "run_mode",
-    "trace_id",
-    "cycle_id",
-    "config_version",
-})
+INPUT_ONLY_KEYS: frozenset[str] = frozenset(
+    {
+        "skip_discover",
+        "improve_mode",
+        "force_hil",
+        "auto_approve_override",
+        "arckit_artifacts",
+        "run_mode",
+        "trace_id",
+        "cycle_id",
+        "config_version",
+    }
+)

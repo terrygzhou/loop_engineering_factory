@@ -75,7 +75,9 @@ def test_code_node_coerces_unknown_status_to_partial():
     # normalised to 'partial' rather than hard-failing (mirrors LEF reader).
     from dify.nodes.build_report_code import build_report
 
-    manifest = build_report({"status": "weird", "files": ["x.py"], "errors": []})["manifest"]
+    manifest = build_report({"status": "weird", "files": ["x.py"], "errors": []})[
+        "manifest"
+    ]
     assert manifest["status"] == "partial"
 
 
@@ -151,7 +153,10 @@ def _exec_standalone_main():
     mirrors that: exec the body text as-is and call its ``main``.
     """
     namespace: dict = {}
-    exec(compile(_load_standalone_code(), "build_report_code_standalone.py", "exec"), namespace)
+    exec(
+        compile(_load_standalone_code(), "build_report_code_standalone.py", "exec"),
+        namespace,
+    )
     return namespace["main"]
 
 
@@ -189,7 +194,12 @@ def test_standalone_main_normalises_like_repo_producer():
 
     main = _exec_standalone_main()
     cases = [
-        {"status": "pass", "test_results": "42 passed", "files": ["a.py"], "errors": []},
+        {
+            "status": "pass",
+            "test_results": "42 passed",
+            "files": ["a.py"],
+            "errors": [],
+        },
         {"status": "fail"},
         {"status": "weird", "files": ["x.py"], "errors": []},
     ]
@@ -249,6 +259,7 @@ VALID_DIFY_VARIABLE_TYPES = {
 
 # ── fire-and-forget terminal-capture wiring (EYW-559) ────────────────────
 
+
 def test_end_node_lef_result_pulls_from_post_loop_poll():
     # Regression: the poll loop's output stream closes when the loop exits,
     # so the end node's lef_result must pull from lef_poll_final-1 (a
@@ -290,7 +301,10 @@ def test_post_loop_poll_and_status_classifier_nodes_exist():
     assert poll_final["type"] == "tool"
     assert poll_final["tool_name"] == "lef_poll"
     assert poll_final["provider_id"] == "lef-mcp"
-    assert poll_final["tool_parameters"]["checkpoint_id"]["value"] == ["start-1", "run_id"]
+    assert poll_final["tool_parameters"]["checkpoint_id"]["value"] == [
+        "start-1",
+        "run_id",
+    ]
     assert not poll_final.get("isInLoop"), "post-loop poll must be OUTSIDE the loop"
 
     status_code = by_id["lef_status_code-1"]["data"]

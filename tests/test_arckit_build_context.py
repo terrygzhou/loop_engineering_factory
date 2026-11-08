@@ -72,9 +72,9 @@ class TestTechExtractor:
         ctx = load_arckit_artifacts(str(PARTIAL_TREE))
         istd = ctx.integration_standards
         assert istd, "integration_standards must be set when a valid TECH exists"
-        assert any(
-            r.get("standard") == "REST" for r in istd["api_standards"]
-        ), istd["api_standards"]
+        assert any(r.get("standard") == "REST" for r in istd["api_standards"]), istd[
+            "api_standards"
+        ]
         assert any(
             r.get("pattern") == "Event Streaming" for r in istd["messaging_patterns"]
         ), istd["messaging_patterns"]
@@ -92,11 +92,12 @@ class TestOasecExtractor:
         sc = ctx.security_controls
         assert sc, "security_controls must be set when a valid OASEC exists"
         assert any(
-            "Secure by design" in str(r.get("pillar", "")) for r in sc.get("pillars", [])
+            "Secure by design" in str(r.get("pillar", ""))
+            for r in sc.get("pillars", [])
         ), sc.get("pillars")
-        assert any(
-            r.get("sprint") == "Sprint 1" for r in sc.get("threats", [])
-        ), sc.get("threats")
+        assert any(r.get("sprint") == "Sprint 1" for r in sc.get("threats", [])), (
+            sc.get("threats")
+        )
         assert any(
             "No secrets in repo" in str(r.get("guardrail", ""))
             for r in sc.get("guardrails", [])
@@ -176,9 +177,7 @@ class TestMalformedBuildContext:
         assert not data.schema_valid
         assert any("SCHEMA_VALIDATION_FAILED" in e for e in data.errors)
         # malformed DATA is skipped, valid TECH still consumed — never fatal
-        assert any(
-            r.type == "TECH" and r.schema_valid for r in ctx.records
-        )
+        assert any(r.type == "TECH" and r.schema_valid for r in ctx.records)
         assert ctx.data_model == {}
         assert ctx.integration_standards
 
@@ -228,7 +227,10 @@ class TestSolnExtractor:
         assert sd["traceability"]
         assert any(r.get("id") == "TR-1" for r in sd["traceability"])
         # Open items (list per design spec — comma-separated line split)
-        assert "PCI tokenisation integration pending vendor confirmation" in sd["open_items"]
+        assert (
+            "PCI tokenisation integration pending vendor confirmation"
+            in sd["open_items"]
+        )
         # Overview constraints (nested bullets under Key constraints)
         assert "AU-only data residency" in sd["overview_constraints"]
         assert "≤ 40 services" in sd["overview_constraints"]
@@ -251,7 +253,10 @@ class TestSolnExtractor:
         assert "TR-1" in advisory
         assert "TR-2" in advisory
         assert "unmapped" in advisory
-        assert "- (open item) PCI tokenisation integration pending vendor confirmation" in advisory
+        assert (
+            "- (open item) PCI tokenisation integration pending vendor confirmation"
+            in advisory
+        )
         # The open item must appear once, not 65 single-char lines
         assert advisory.count("(open item)") == 1
 

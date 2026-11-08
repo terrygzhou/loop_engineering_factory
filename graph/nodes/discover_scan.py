@@ -119,9 +119,12 @@ def _detect_framework(project_path: str):
         try:
             try:
                 import toml
+
                 data = toml.loads((base / "pyproject.toml").read_text())
             except ModuleNotFoundError:
-                data = _parse_pyproject_toml_fallback((base / "pyproject.toml").read_text())
+                data = _parse_pyproject_toml_fallback(
+                    (base / "pyproject.toml").read_text()
+                )
             deps = data.get("project", {}).get("dependencies", [])
             dd = " ".join(deps).lower()
             if "django" in dd:
@@ -246,9 +249,7 @@ def _parse_pyproject_toml_fallback(text: str) -> dict:
             # single-line array: dependencies = ["a", "b"]
             if rest.startswith("[") and rest.endswith("]"):
                 result["project"]["dependencies"] = [
-                    s.strip().strip("'\"")
-                    for s in rest[1:-1].split(",")
-                    if s.strip()
+                    s.strip().strip("'\"") for s in rest[1:-1].split(",") if s.strip()
                 ]
             continue
         if in_deps:
@@ -281,7 +282,9 @@ def _discover_dependencies(context_folder: str) -> dict:
 
                 data = toml.loads((base / "pyproject.toml").read_text())
             except ModuleNotFoundError:
-                data = _parse_pyproject_toml_fallback((base / "pyproject.toml").read_text())
+                data = _parse_pyproject_toml_fallback(
+                    (base / "pyproject.toml").read_text()
+                )
             deps["pyproject"] = data.get("project", {}).get("dependencies", [])
         except Exception:
             pass

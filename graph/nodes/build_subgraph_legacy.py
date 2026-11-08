@@ -227,7 +227,7 @@ def build_output_mapping(child: BuildSubState) -> dict:
     artifacts = dict(child.get("parent_artifacts", {}))
     if hard_fail:
         # ── FAILURE (D4: UAT or INT_TEST failed) ──
-        error_summary = "\n".join(errors[:10])
+        error_summary: str | None = "\n".join(errors[:10])
         incomplete = sum(1 for i in backlog if i["status"] != "completed")
         writer(
             {
@@ -330,7 +330,7 @@ def build_output_mapping(child: BuildSubState) -> dict:
         loop_counts = dict(artifacts.get("loop_counts", {}))
         loop_counts["BUILD"] = 0
         artifacts["loop_counts"] = loop_counts
-        next_phase = "SHIP"
+        next_phase: str | None = "SHIP"
         return {
             "phase": "BUILD",
             "error": error_summary,

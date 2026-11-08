@@ -48,6 +48,7 @@ def test_register_skill_creates_file(skills_dir, monkeypatch):
     # A fresh build_skill_registry call MUST include the new skill — the
     # refresh must defeat the loader's non-empty-cache short-circuit.
     import tools.loader as loader
+
     loader.build_skill_registry(str(skills_dir))  # populate cache
     monkeypatch.setattr(loader, "load_skills", lambda *a, **k: [])
     rebuilt = loader.build_skill_registry(str(skills_dir))
@@ -66,13 +67,17 @@ def test_register_skill_rejects_blank_content(skills_dir):
     assert not (skills_dir / "gamma").exists()
 
 
-@pytest.mark.parametrize("bad_name", ["", "7bad", "-leading", "a b", "x/y", "trailing-", "UPPER"])
+@pytest.mark.parametrize(
+    "bad_name", ["", "7bad", "-leading", "a b", "x/y", "trailing-", "UPPER"]
+)
 def test_register_skill_rejects_bad_names(bad_name, skills_dir):
     """UAT Finding 5: skill names must start with an ASCII letter and may
     only contain letters, digits, '-', '_' — so '7bad', '-leading', spaces,
     '/', trailing hyphens and uppercase are all rejected.
     """
-    with pytest.raises(skill_manager.SkillRegistrationError, match="Invalid skill name"):
+    with pytest.raises(
+        skill_manager.SkillRegistrationError, match="Invalid skill name"
+    ):
         skill_manager.register_skill(bad_name, "# x\n")
 
 
@@ -99,15 +104,21 @@ def test_update_skill_pulls_from_source(skills_dir, monkeypatch):
     lists the 22 agent-skills upstream skills, not the fixture skill "alpha"),
     and a tmp cache dir so .skill_cache/ is never created inside the repo.
     """
-    monkeypatch.setattr(skill_manager, "_load_sources", lambda: [
-        {
-            "name": "agent-skills",
-            "repo": "https://github.com/addyosmani/agent-skills.git",
-            "ref": "main",
-            "skills": ["alpha", "beta"],
-        }
-    ])
-    monkeypatch.setattr(skill_manager, "_cache_dir", lambda: skills_dir.parent / "cache")
+    monkeypatch.setattr(
+        skill_manager,
+        "_load_sources",
+        lambda: [
+            {
+                "name": "agent-skills",
+                "repo": "https://github.com/addyosmani/agent-skills.git",
+                "ref": "main",
+                "skills": ["alpha", "beta"],
+            }
+        ],
+    )
+    monkeypatch.setattr(
+        skill_manager, "_cache_dir", lambda: skills_dir.parent / "cache"
+    )
 
     def fake_git(repo, ref, dest):
         # Simulate the effect of a successful clone/pull: the skill is present
@@ -121,8 +132,10 @@ def test_update_skill_pulls_from_source(skills_dir, monkeypatch):
     monkeypatch.setattr(skill_manager, "_git_clone_or_pull", fake_git)
     entry = skill_manager.update_skill("alpha", source="agent-skills", ref="main")
     assert entry["version"] == "2.0.0"
-    assert (skills_dir / "alpha" / "SKILL.md").read_text().startswith(
-        "---\nname: alpha\ndescription: 'updated alpha'"
+    assert (
+        (skills_dir / "alpha" / "SKILL.md")
+        .read_text()
+        .startswith("---\nname: alpha\ndescription: 'updated alpha'")
     )
     # The cache dir is the sibling of the skills dir (never inside it).
     assert not (skills_dir / ".skill_cache").exists()
@@ -146,15 +159,38 @@ def test_update_skill_pull_path_advances_cached_shallow_clone(tmp_path):
     srcrepo = tmp_path / "srcrepo"
     skill_md = srcrepo / "skills" / "alpha" / "SKILL.md"
     skill_md.parent.mkdir(parents=True)
-    skill_md.write_text("---\nname: alpha\ndescription: alpha v1\nversion: 1.0.0\n---\n# v1\n")
+    skill_md.write_text(
+        "---\nname: alpha\ndescription: alpha v1\nversion: 1.0.0\n---\n# v1\n"
+    )
 
     def _commit(msg: str) -> None:
-        subprocess.run(["git", "add", "skills"], cwd=srcrepo, check=True,
-                       capture_output=True)
-        subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-qm", msg],
-                       cwd=srcrepo, check=True, capture_output=True)
+        subprocess.run(
+            ["git", "add", "skills"], cwd=srcrepo, check=True, capture_output=True
+        )
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "commit.gpgsign=false",
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@local",
+                "commit",
+                "-qm",
+                msg,
+            ],
+            cwd=srcrepo,
+            check=True,
+            capture_output=True,
+        )
 
-    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=srcrepo, check=True, capture_output=True)
+    subprocess.run(
+        ["git", "init", "-q", "-b", "main"],
+        cwd=srcrepo,
+        check=True,
+        capture_output=True,
+    )
     _commit("v1")
 
     # Isolated skills dir + cache dir (never touch the repo's skills/ or /app/.skill_cache).
@@ -162,8 +198,11 @@ def test_update_skill_pull_path_advances_cached_shallow_clone(tmp_path):
     skills_dir.mkdir()
     from config.loader import config as cfg
     import tools.skill_manager as sm
+
     old_registry, old_sources, old_cache = (
-        cfg.workflow.skill_registry_path, cfg.Skills.skill_sources_path, sm._cache_dir
+        cfg.workflow.skill_registry_path,
+        cfg.Skills.skill_sources_path,
+        sm._cache_dir,
     )
     cfg.workflow.skill_registry_path = str(skills_dir)
     cfg.Skills.skill_sources_path = str(tmp_path / "skill_sources.yaml")
@@ -178,7 +217,9 @@ def test_update_skill_pull_path_advances_cached_shallow_clone(tmp_path):
         assert entry1["version"] == "1.0.0"
 
         # Bump the upstream to v2.0.0 while the cache clone is at v1.
-        skill_md.write_text("---\nname: alpha\ndescription: alpha v2\nversion: 2.0.0\n---\n# v2\n")
+        skill_md.write_text(
+            "---\nname: alpha\ndescription: alpha v2\nversion: 2.0.0\n---\n# v2\n"
+        )
         _commit("v2")
 
         # Second update = pull path: must see v2.0.0, not the stale v1.0.0.
@@ -186,8 +227,10 @@ def test_update_skill_pull_path_advances_cached_shallow_clone(tmp_path):
         assert entry2["version"] == "2.0.0", (
             f"pull path served stale content: expected 2.0.0, got {entry2['version']}"
         )
-        assert (skills_dir / "alpha" / "SKILL.md").read_text().startswith(
-            "---\nname: alpha\ndescription: alpha v2"
+        assert (
+            (skills_dir / "alpha" / "SKILL.md")
+            .read_text()
+            .startswith("---\nname: alpha\ndescription: alpha v2")
         )
     finally:
         cfg.workflow.skill_registry_path = old_registry
@@ -197,25 +240,40 @@ def test_update_skill_pull_path_advances_cached_shallow_clone(tmp_path):
 
 def test_update_skill_unknown_skill_raises(skills_dir, monkeypatch):
     """No configured source provides the skill -> SkillUpdateError."""
-    monkeypatch.setattr(skill_manager, "_load_sources", lambda: [
-        {"name": "agent-skills", "repo": "https://github.com/addyosmani/agent-skills.git",
-         "ref": "main", "skills": ["alpha", "beta"]},
-    ])
     monkeypatch.setattr(
-        skill_manager, "_git_clone_or_pull", lambda repo, ref, dest: dest.mkdir(parents=True, exist_ok=True)
+        skill_manager,
+        "_load_sources",
+        lambda: [
+            {
+                "name": "agent-skills",
+                "repo": "https://github.com/addyosmani/agent-skills.git",
+                "ref": "main",
+                "skills": ["alpha", "beta"],
+            },
+        ],
     )
-    with pytest.raises(skill_manager.SkillUpdateError, match="No source provides skill 'ghost'"):
+    monkeypatch.setattr(
+        skill_manager,
+        "_git_clone_or_pull",
+        lambda repo, ref, dest: dest.mkdir(parents=True, exist_ok=True),
+    )
+    with pytest.raises(
+        skill_manager.SkillUpdateError, match="No source provides skill 'ghost'"
+    ):
         skill_manager.update_skill("ghost", source="agent-skills")
 
 
 def test_sync_isolated_failure(skills_dir, monkeypatch):
     """A failure on one skill never aborts the remaining skills."""
+
     # Simulate the effect of a successful clone: the repo's skills/ subtree
     # holds alpha and beta but not ghost.
     def fake_git(repo, ref, dest):
         dest.mkdir(parents=True, exist_ok=True)
         for skill_name in ("alpha", "beta"):
-            (dest / "skills" / skill_name / "SKILL.md").parent.mkdir(parents=True, exist_ok=True)
+            (dest / "skills" / skill_name / "SKILL.md").parent.mkdir(
+                parents=True, exist_ok=True
+            )
             (dest / "skills" / skill_name / "SKILL.md").write_text(
                 f"---\nname: {skill_name}\ndescription: 'updated {skill_name}'\n"
                 f"version: 2.0.0\n---\n\n# {skill_name} v2\n"

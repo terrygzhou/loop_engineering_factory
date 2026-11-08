@@ -184,6 +184,7 @@ def test_mcp_run_emits_origin_tagged_events():
 # route_phase's state["metrics"] crashes on the first routing decision
 # after PLAN.
 
+
 def test_fresh_run_seeds_metrics_and_auto_approve_override():
     """A fresh lef_run payload with auto_approve=True + no metrics yields:
     - input_state carrying auto_approve_override=True (gated phases
@@ -214,7 +215,8 @@ def test_fresh_run_seeds_metrics_and_auto_approve_override():
 
     async def go():
         started = await adapter.lef_run(
-            "observe", "eyw559-metrics-run",
+            "observe",
+            "eyw559-metrics-run",
             {"phase": "START", "auto_approve": True},
         )
         assert started["status"] == "running"
@@ -243,7 +245,9 @@ def test_fresh_run_without_auto_approve_seeds_metrics_and_no_override():
     g = StateGraph(dict)
 
     def observe(state):
-        captured["auto_approve_override"] = state.get("auto_approve_override", "<absent>")
+        captured["auto_approve_override"] = state.get(
+            "auto_approve_override", "<absent>"
+        )
         captured["metrics"] = state.get("metrics")
         return {"status": "completed", "phase": "END"}
 
@@ -256,7 +260,9 @@ def test_fresh_run_without_auto_approve_seeds_metrics_and_no_override():
     adapter = _adapter(graph, saver)
 
     async def go():
-        started = await adapter.lef_run("observe", "eyw559-metrics-run-2", {"phase": "START"})
+        started = await adapter.lef_run(
+            "observe", "eyw559-metrics-run-2", {"phase": "START"}
+        )
         assert started["status"] == "running"
         await _wait_settled(adapter)
         return await adapter.lef_poll("eyw559-metrics-run-2")
@@ -292,7 +298,8 @@ def test_fresh_run_respects_caller_metrics_if_present():
 
     async def go():
         started = await adapter.lef_run(
-            "observe", "eyw559-metrics-run-3",
+            "observe",
+            "eyw559-metrics-run-3",
             {"phase": "START", "metrics": provided},
         )
         assert started["status"] == "running"
@@ -417,8 +424,9 @@ def test_loop_counts_survive_the_mcp_boundary():
     adapter = _adapter(graph, saver)
 
     async def go():
-        r1 = await adapter.lef_run("build", "loop-1", {"phase": "BUILD",
-                                                         "artifacts": {"loop_counts": {}}})
+        r1 = await adapter.lef_run(
+            "build", "loop-1", {"phase": "BUILD", "artifacts": {"loop_counts": {}}}
+        )
         assert r1["status"] == "running"
         await _wait_settled(adapter)
         r1 = await adapter.lef_poll("loop-1")
@@ -431,7 +439,9 @@ def test_loop_counts_survive_the_mcp_boundary():
         return snapshot.values.get("artifacts", {}).get("loop_counts", {})
 
     result = asyncio.run(go())
-    assert result.get("BUILD") == 1, f"counter did not survive the MCP boundary: {result}"
+    assert result.get("BUILD") == 1, (
+        f"counter did not survive the MCP boundary: {result}"
+    )
 
 
 # -- EYW-559: fire-and-forget contract ----------------------------------
@@ -528,6 +538,7 @@ def test_lef_poll_failed_records_error():
 
     mcp_adapter.run_workflow = _boom
     try:
+
         async def go():
             started = await adapter.lef_run("define", "ff-fail", {"phase": "START"})
             assert started["status"] == "running"

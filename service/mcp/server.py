@@ -62,15 +62,18 @@ class _GatedFastMCP:
         from fastmcp import FastMCP
 
         _check_api_key()
-        self._mcp = FastMCP("lef-mcp", instructions=(
-            "LEF workflow execution as MCP tools. Three tools: lef_run "
-            "(start/continue at a phase; fire-and-forget, returns "
-            "status=running), lef_poll (read the terminal status of a "
-            "background run), lef_resume (re-attach to a paused HIL "
-            "gate; fire-and-forget). All durable state is in the "
-            "LangGraph checkpointer; the MCP layer is stateless between "
-            "calls."
-        ))
+        self._mcp = FastMCP(
+            "lef-mcp",
+            instructions=(
+                "LEF workflow execution as MCP tools. Three tools: lef_run "
+                "(start/continue at a phase; fire-and-forget, returns "
+                "status=running), lef_poll (read the terminal status of a "
+                "background run), lef_resume (re-attach to a paused HIL "
+                "gate; fire-and-forget). All durable state is in the "
+                "LangGraph checkpointer; the MCP layer is stateless between "
+                "calls."
+            ),
+        )
         self._adapter = _build_adapter()
         self._register_tools()
 
