@@ -70,7 +70,7 @@ node).
 > poll + a 5 s sleep, so the cap is a ~10-min bounded poll window —
 > fast enough per iteration, and the post-loop `lef_poll_final` catches
 > the terminal payload either way.
-5. **Register the MCP provider** before the tool nodes will bind:
+1. **Register the MCP provider** before the tool nodes will bind:
    Dify Settings → Model Provider → MCP → add a server named `lef-mcp`
    pointing at `http://<lef-mcp-host>:8003` with `LEF_MCP_API_KEY`
    (internal-network-only, fail-closed — see `service/mcp/server.py`).

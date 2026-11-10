@@ -206,7 +206,7 @@ some failed, UAT passed) and write `incomplete_items` into artifacts.
    (project_context, interview_notes, spec_refined, review_approved,
    arch_review_answers, improve_telemetry, discover_hil_count), `diagrams`.
    Thin reducer wrapper validates returned deltas (unknown key → warning/drop).
-5. Fix the BUILD-subgraph findings (D1–D5):
+2. Fix the BUILD-subgraph findings (D1–D5):
    - **D1**: wire `security_review` / `code_review` into `artifacts.build.*` in
      `build_output_mapping` (or delete `security_gate_node` if not wanted).
    - **D2**: in `build_output_mapping`, distinguish `uat_result in ("skip",)` from

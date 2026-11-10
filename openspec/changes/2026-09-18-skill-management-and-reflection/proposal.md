@@ -81,7 +81,7 @@ read advisory context).
   `tests/test_skill_recommendation_injection.py`.
 - **Modified:** `config/loader.py` (add `Config.Skills`),
   `graph/nodes/reflect.py` (new review step), `graph/nodes/discover.py`
-  + `graph/nodes/define.py` (advisory block), `frontend/backend/app.py`
+  - `graph/nodes/define.py` (advisory block), `frontend/backend/app.py`
   (endpoints), `skills/PHASE_SKILL_MAP.md`, `AGENTS.md`.
 - **Dependencies:** none new — `git` via `subprocess` (already in the
   container; the `git-workflow` skill assumes it).

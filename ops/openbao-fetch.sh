@@ -5,7 +5,8 @@ exec 200> >(tee /home/terry/projects/loop_engineering_factory/ops/openbao-fetch.
 trap 'echo "EXIT=$?"' EXIT
 
 export VAULT_ADDR="${VAULT_ADDR:-http://127.0.0.1:8200}"
-export VAULT_TOKEN="$(cat /home/terry/.vault-token)"
+VAULT_TOKEN="$(cat /home/terry/.vault-token)"
+export VAULT_TOKEN
 
 # --- install bao CLI (if the earlier install landed outside the sandbox) ---
 BIN="/tmp/openbao-bin/bao"

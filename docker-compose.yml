@@ -196,7 +196,7 @@ services:
     container_name: openhands-canvas
     restart: "unless-stopped"
     ports:
-      - "127.0.0.1:43006:8000"   # unified ingress: /canvas (UI), /api, /api/automation, /vscode
+      - "127.0.0.1:43006:8000" # unified ingress: /canvas (UI), /api, /api/automation, /vscode
     volumes:
       # Canvas's own agent-server persists here (separate from openhands-server's ~/.openhands).
       # The agent-canvas image declares /home/openhands/.openhands as a volume, so the bind
@@ -279,8 +279,8 @@ services:
     command: python3 -m service.mcp.server --host 0.0.0.0 --port 8003
     ports:
       - "8003:8003" # host reachability for the Dify console stack (same host);
-                    # Dify's MCP client connects server-side from its own container,
-                    # which reaches this via the host's docker bridge IP (172.17.0.1)
+        # Dify's MCP client connects server-side from its own container,
+        # which reaches this via the host's docker bridge IP (172.17.0.1)
     environment:
       - LEF_MCP_API_KEY=${LEF_MCP_API_KEY}
       - CHECKPOINT_DB=/app/build/checkpoints.db
@@ -314,7 +314,7 @@ services:
           "CMD",
           "python3",
           "-c",
-          "import json, urllib.request; req = urllib.request.Request('http://localhost:8003/mcp', data=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-03-26', 'capabilities': {}, 'clientInfo': {'name': 'healthcheck', 'version': '0'}}}).encode(), headers={'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'}); out = urllib.request.urlopen(req, timeout=5).read(); assert b'serverInfo' in out, out[:200]"
+          "import json, urllib.request; req = urllib.request.Request('http://localhost:8003/mcp', data=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-03-26', 'capabilities': {}, 'clientInfo': {'name': 'healthcheck', 'version': '0'}}}).encode(), headers={'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'}); out = urllib.request.urlopen(req, timeout=5).read(); assert b'serverInfo' in out, out[:200]",
         ]
       interval: 30s
       timeout: 10s

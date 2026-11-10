@@ -4,8 +4,6 @@ docType: BPCM
 templateVersion: "1.0"
 ---
 
-# Business Capability Map
-
 ## Document Control
 
 | Field | Value |

@@ -39,15 +39,15 @@ inputs:
   # The factory *consumes* ARC-000-*.md and intake JSONs; it never shares code
   # with ArcKit. The intake JSONs carry the estate inventory that drives
   # wave classification (section 2).
-  context_folder: "{{project_context_folder}}"   # -> ArcKit 000-global tree
-  arckit_artifacts:                              # explicit override (files= mode)
+  context_folder: "{{project_context_folder}}" # -> ArcKit 000-global tree
+  arckit_artifacts: # explicit override (files= mode)
     - "{{project_context_folder}}/ARC-000-*.md"
     - "{{project_context_folder}}/.arckit/intake/*.json"
 
   # Domain pack: loaded through the EXISTING skills_dir override mechanism
   # (SKILLS_DIR env or config paths.skills_dir). A project pins its pack
   # here; the engine loads whatever skills it finds. No new loading path.
-  skills_dir: "{{project_domain_pack_dir}}"      # see domain_pack_contract
+  skills_dir: "{{project_domain_pack_dir}}" # see domain_pack_contract
 
 # ----------------------------------------------------------------------------
 # 2. WAVE CLASSIFICATION — the estate's assets are bucketed into migration
@@ -91,14 +91,14 @@ classification:
 # ----------------------------------------------------------------------------
 gates:
   reconciliation:
-    mode: hil                                  # HIL pause, like ARCH_REVIEW
+    mode: hil # HIL pause, like ARCH_REVIEW
     run_after: [wave-1, wave-2, wave-3]
     pass_condition: >
       Message-level reconciliation for the wave is clean: zero loss, zero
       duplication, zero silent misprocessing against the domain pack's
       reconciliation assertions. A failing gate loops the wave back to BUILD
       (engine retry semantics); budget-exhausted halts to ERROR.
-    evidence_artifact: "reconciliation_<wave>.json"   # written to output/
+    evidence_artifact: "reconciliation_<wave>.json" # written to output/
 
 # ----------------------------------------------------------------------------
 # 4. CUTOVER — ordered sub-waves, each with a rollback trigger.
@@ -114,7 +114,7 @@ cutover:
       Revert the sub-wave to the old estate channel; record the trigger and
       the message-level diff; do not advance to the next sub-wave until the
       trigger is cleared.
-    documented_rollback_required: true        # no sub-wave cuts over without one
+    documented_rollback_required: true # no sub-wave cuts over without one
 
 # ----------------------------------------------------------------------------
 # 5. PARALLEL-RUN ASSERTIONS — the domain pack defines WHAT to assert; the
@@ -124,7 +124,7 @@ cutover:
 # ----------------------------------------------------------------------------
 parallel_run:
   duration: ">= 1 observation window per sub-wave"
-  invariants:                                   # platform-agnostic
+  invariants: # platform-agnostic
     - id: no-loss
       assert: "every input event is accounted for in the target estate"
     - id: no-duplication
@@ -136,13 +136,13 @@ parallel_run:
     - id: cert-expiry-tracked
       assert: "all channel credentials/certs carry tracked expiry; none are
         within the expiry grace window at cutover"
-  assertion_source: "domain_pack://parallel-run-assertions"   # content lives in the pack
+  assertion_source: "domain_pack://parallel-run-assertions" # content lives in the pack
 
 # ----------------------------------------------------------------------------
 # 6. ROLLBACK POLICY (whole-migration level)
 # ----------------------------------------------------------------------------
 rollback:
-  strategy: per-wave-reversible                 # each wave is independently reversible
+  strategy: per-wave-reversible # each wave is independently reversible
   max_parallel_regressions_before_halt: 3
   on_halt: "freeze cutover; retain old estate channel; record in REFLECT"
 
@@ -153,7 +153,7 @@ rollback:
 #    phases carry wave/gate/parallel-run behaviour and how a wave advances.
 # ----------------------------------------------------------------------------
 pipeline:
-  base: standard-7-phase                        # the greenfield default
+  base: standard-7-phase # the greenfield default
   wave_driver: >
     Each classification wave is one pass of the base pipeline scoped to the
     wave's assets. DISCOVER/DEFINE ingest the wave's assets; BUILD migrates

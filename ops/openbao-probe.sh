@@ -5,7 +5,8 @@
 set -u
 
 export VAULT_ADDR="${VAULT_ADDR:-http://127.0.0.1:8200}"
-export VAULT_TOKEN="$(cat /home/terry/.vault-token)"
+VAULT_TOKEN="$(cat /home/terry/.vault-token)"
+export VAULT_TOKEN
 
 D="$(mktemp -d)"; trap 'rm -rf "$D"' EXIT
 curl -sSL -o "$D/openbao.tar.gz" \

@@ -134,7 +134,7 @@ The ArcKit pre-scan runs in **every interactive run** (arckit-web-ingestion): va
 
 Two environmental conditions in the sandboxed agent env make a full `pytest tests/ -q` fail that are **not** code regressions; both pass in a normal CI environment:
 
-`test_w3_behavioral`, `test_mcp_adapter` (LangGraph `astream` + sync nodes hit the same flake)
+1. **Hang on async `astream`.** `test_w3_behavioral`, `test_mcp_adapter` (LangGraph `astream` + sync nodes hit the same flake).
 
 2. **Socket bind blocked.** `socket.socket()`/bind raises `PermissionError: [Errno 1] Operation not permitted` in the sandbox, so the 9 socket-dependent `tests/test_health.py` tests fail (the other 10 pass). `service/health.py` / `test_health.py` are untouched by the recent changes; these pass in CI.
 

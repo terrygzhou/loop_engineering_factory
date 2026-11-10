@@ -108,7 +108,7 @@ ELAPSED=0
 POLL_INTERVAL=15
 PHASE_LOG="$LOG_DIR/phase_log_${TIMESTAMP}.json"
 
-while [ $ELAPSED -lt $MAX_WAIT ]; do
+while [ "$ELAPSED" -lt "$MAX_WAIT" ]; do
   STATUS=$(curl -sf "$WEBAPP_URL/api/status" 2>/dev/null || echo '{"status":"unknown"}')
   STATUS_VAL=$(echo "$STATUS" | python3 -c "import sys,json; print(json.load(sys.stdin).get('status','unknown'))" 2>/dev/null)
   PHASE_VAL=$(echo "$STATUS" | python3 -c "import sys,json; print(json.load(sys.stdin).get('phase','—'))" 2>/dev/null)

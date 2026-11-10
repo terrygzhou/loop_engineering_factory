@@ -99,7 +99,7 @@ The fallback parser handles single-line arrays (`[...]`) and multi-line
 array. This is a **known limitation**, not stale code. The real `toml`
 package is preferred when available. **No action needed.**
 
-### F16 — `openhands_merge.py: merge_openhands_result()` — `len(parsed.get("generated_code", []))` 
+### F16 — `openhands_merge.py: merge_openhands_result()` — `len(parsed.get("generated_code", []))`
 Commit `05c0f89` changed `parsed.get("generated_code")` to
 `parsed.get("generated_code", [])` to avoid a `TypeError` when the key is
 absent. This is a **correct fix**. **No action needed.**
