@@ -51,3 +51,4 @@ openhands:
   secret_key: ${OH_SECRET_KEY}
   workspace_path: /opt/workspace_base/output
   timeout: 3600
+  max_iterations: 150

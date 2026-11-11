@@ -123,12 +123,19 @@ def check_installability(
     pkg_dir, layout = _find_package_dir(project_path)
     declared = _declared_package_name(project_path)
     if pkg_dir is None and not declared:
-        result.update(ok=True, skipped=True, layout="", reason="skipped: no declared package layout found")
+        result.update(
+            ok=True,
+            skipped=True,
+            layout="",
+            reason="skipped: no declared package layout found",
+        )
         result["elapsed_s"] = time.time() - t0
         return result
 
     if pkg_dir is None:
-        result["reason"] = "no package layout found (need src/<pkg>/ or <pkg>/__init__.py)"
+        result["reason"] = (
+            "no package layout found (need src/<pkg>/ or <pkg>/__init__.py)"
+        )
         result["elapsed_s"] = time.time() - t0
         return result
 
@@ -138,7 +145,9 @@ def check_installability(
     # package root to put on sys.path is the "src" dir. For a flat layout the
     # top-level is the dir itself and the root is the project dir.
     top_level = pkg_dir.name
-    sys_path_root = str(pkg_dir.parent)
+    # Absolute: the probe runs with cwd=project_path, so a relative root
+    # (LF's default ./output/<proj>) would resolve twice and miss the package.
+    sys_path_root = str(pkg_dir.parent.resolve())
 
     py = _python_bin(project_path, python_bin)
     result["python"] = py

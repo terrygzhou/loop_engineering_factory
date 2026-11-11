@@ -37,7 +37,7 @@ def _run_test_infrastructure(project_path: str, writer, audit) -> dict:
         python_bin = venv_python or shutil.which("python3") or "python3"
         try:
             proc = subprocess.run(
-                [python_bin, "-m", "pytest", "--tb=short", "-q", "--timeout=60"],
+                [python_bin, "-m", "pytest", "--tb=short", "-q"],
                 cwd=project_path,
                 capture_output=True,
                 text=True,
@@ -51,16 +51,26 @@ def _run_test_infrastructure(project_path: str, writer, audit) -> dict:
                     [line for line in proc.stdout.split("\n") if "failed" in line]
                 ),
                 "errors": proc.returncode,
+                # Gate signal read by verify.py (test_errors). pytest exit 0 =
+                # all passed, 5 = no tests collected; anything else is a
+                # failing, interrupted or unrunnable suite.
+                "failures": 0 if proc.returncode in (0, 5) else 1,
                 "output": proc.stdout[-500:],
             }
         except subprocess.TimeoutExpired:
             results["pytest"] = {
                 "failed": 1,
                 "errors": 1,
+                "failures": 1,
                 "output": "Timeout after 120s",
             }
         except Exception as e:
-            results["pytest"] = {"failed": 1, "errors": 1, "output": str(e)}
+            results["pytest"] = {
+                "failed": 1,
+                "errors": 1,
+                "failures": 1,
+                "output": str(e),
+            }
     else:
         results["pytest"] = {"passed": 0, "failed": 0, "output": "No tests found"}
 

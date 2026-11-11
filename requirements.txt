@@ -12,6 +12,7 @@ rich>=13.0
 chromadb>=0.6.0
 playwright>=1.0.0
 httpx>=0.28.0
+pytest>=8.0  # VERIFY runs generated projects' pytest-based acceptance tests in this image
 
 # Observability
 opentelemetry-sdk
@@ -19,6 +20,7 @@ opentelemetry-exporter-otlp-proto-http
 opentelemetry-instrumentation-requests
 opentelemetry-instrumentation-asyncio
 arize-phoenix
+pandas>=2.2,<3  # keep on the 2.x wheel line; 3.x forces an sdist source build (no gcc in the image)
 prometheus-client
 fastapi
 uvicorn[standard]

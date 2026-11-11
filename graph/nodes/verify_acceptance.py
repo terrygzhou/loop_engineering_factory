@@ -26,15 +26,46 @@ from config.bounds_loader import bounds
 _ALLOWED_CHECK_BINARIES = frozenset(
     {
         # language / build tooling
-        "pytest", "python", "python3", "node", "npm", "npx", "make",
-        "ruby", "bundle", "rspec", "cargo", "go", "pip", "pip3",
-        "yarn", "pnpm", "deno", "bun", "mvn", "gradle",
+        "pytest",
+        "python",
+        "python3",
+        "node",
+        "npm",
+        "npx",
+        "make",
+        "ruby",
+        "bundle",
+        "rspec",
+        "cargo",
+        "go",
+        "pip",
+        "pip3",
+        "yarn",
+        "pnpm",
+        "deno",
+        "bun",
+        "mvn",
+        "gradle",
         # POSIX utilities (no shells: a shell argv would re-open the
         # arbitrary-execution surface the allowlist is meant to close)
-        "true", "false", "echo", "test", "printf",
-        "sleep", "which", "uname", "env",
+        "true",
+        "false",
+        "echo",
+        "test",
+        "printf",
+        "sleep",
+        "which",
+        "uname",
+        "env",
         # inspection
-        "curl", "jq", "docker", "git", "ls", "cat", "grep", "diff",
+        "curl",
+        "jq",
+        "docker",
+        "git",
+        "ls",
+        "cat",
+        "grep",
+        "diff",
         "cmp",
     }
 )
@@ -43,6 +74,26 @@ _ALLOWED_CHECK_BINARIES = frozenset(
 # substitution / redirection. None of these may appear in a check
 # string.
 _SHELL_META_RE = re.compile(r"[|&;`$()<>]|\n|\r")
+_SHELL_META_CHARS = "|&;`$()<>"
+
+
+def _has_unquoted_shell_meta(check: str) -> bool:
+    """True if a metacharacter appears outside quotes (or a newline anywhere).
+
+    Checks run with shell=False, so metacharacters inside a quoted argument
+    (``python -c "import x; print(1)"``) are plain text; only unquoted ones
+    signal an attempt at chaining / substitution / redirection.
+    """
+    if "\n" in check or "\r" in check:
+        return True
+    lex = shlex.shlex(check, posix=True, punctuation_chars=_SHELL_META_CHARS)
+    lex.whitespace_split = True
+    try:
+        tokens = list(lex)
+    except ValueError:
+        # Unbalanced quotes: fall back to the strict whole-string check.
+        return bool(_SHELL_META_RE.search(check))
+    return any(t and set(t) <= set(_SHELL_META_CHARS) for t in tokens)
 
 
 def _validate_check_command(check: str) -> tuple[list[str] | None, str]:
@@ -51,7 +102,7 @@ def _validate_check_command(check: str) -> tuple[list[str] | None, str]:
     Returns (argv, "") on success, or (None, reason) when the command
     is rejected (not executed; caller records a failure).
     """
-    if _SHELL_META_RE.search(check):
+    if _has_unquoted_shell_meta(check):
         return None, "rejected: shell metacharacters in check"
     try:
         argv = shlex.split(check)
@@ -65,9 +116,7 @@ def _validate_check_command(check: str) -> tuple[list[str] | None, str]:
     return argv, ""
 
 
-def _run_acceptance_tests(
-    tests: list[dict], project_path: str, writer
-) -> dict:
+def _run_acceptance_tests(tests: list[dict], project_path: str, writer) -> dict:
     """W5: execute each spec acceptance-test check locally (bounded).
 
     Each check runs via ``subprocess`` (argv form, no shell,
@@ -123,7 +172,9 @@ def _run_acceptance_tests(
                         timeout=timeout,
                     )
                     record["passed"] = proc.returncode == 0
-                    record["output"] = ((proc.stdout or "") + (proc.stderr or ""))[-500:]
+                    record["output"] = ((proc.stdout or "") + (proc.stderr or ""))[
+                        -500:
+                    ]
                 except subprocess.TimeoutExpired:
                     record["passed"] = False
                     record["timed_out"] = True

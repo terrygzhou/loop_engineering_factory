@@ -13,6 +13,7 @@ from graph.nodes.verify_installability import check_installability
 
 # ── helpers to build minimal project fixtures ──
 
+
 def _make_pkg_project(tmp_path: Path, package="gloryev") -> Path:
     """Minimal installable layout: src/<pkg>/__init__.py + a module."""
     pkg_dir = tmp_path / "src" / package
@@ -35,8 +36,7 @@ def _make_src_pkg_project(tmp_path: Path, package="gloryev") -> Path:
     (pkg_dir / "core.py").write_text("VALUE = 1\n")
     # pyproject so the flat pkg name is discoverable by name
     (tmp_path / "pyproject.toml").write_text(
-        f'[project]\nname = "{package}"\nversion = "0.1.0"\n'
-        f'packages = ["{package}"]\n'
+        f'[project]\nname = "{package}"\nversion = "0.1.0"\npackages = ["{package}"]\n'
     )
     return tmp_path
 
@@ -57,6 +57,15 @@ def test_flat_layout_passes(tmp_path):
     assert result["layout"] == "flat"
 
 
+def test_relative_project_path_passes(tmp_path, monkeypatch):
+    # LF passes project_path relative (./output/<proj>) and the probe runs
+    # with cwd=project_path, so a relative sys.path root resolved twice.
+    proj = _make_pkg_project(tmp_path / "proj")
+    monkeypatch.chdir(proj.parent)
+    result = check_installability("./proj", python_bin=None)
+    assert result["ok"] is True, result
+
+
 def test_no_package_dir_fails(tmp_path):
     # Only pyproject, no actual package dir.
     (tmp_path / "pyproject.toml").write_text(
@@ -64,8 +73,10 @@ def test_no_package_dir_fails(tmp_path):
     )
     result = check_installability(str(tmp_path), python_bin=None)
     assert result["ok"] is False
-    assert "no package" in (result.get("reason") or "").lower() or \
-        "package" in (result.get("reason") or "").lower()
+    assert (
+        "no package" in (result.get("reason") or "").lower()
+        or "package" in (result.get("reason") or "").lower()
+    )
 
 
 def test_import_error_fails(tmp_path):
@@ -75,13 +86,15 @@ def test_import_error_fails(tmp_path):
     (pkg_dir / "__init__.py").write_text("raise ImportError('broken')\n")
     result = check_installability(str(tmp_path), python_bin=None)
     assert result["ok"] is False
-    assert "ImportError" in (result.get("import_error") or "") or \
-        "ModuleNotFoundError" in (result.get("import_error") or "")
+    assert "ImportError" in (
+        result.get("import_error") or ""
+    ) or "ModuleNotFoundError" in (result.get("import_error") or "")
 
 
 def test_missing_project_is_not_ok(tmp_path):
     result = check_installability(str(tmp_path / "does-not-exist"), python_bin=None)
     assert result["ok"] is False
+
 
 def test_no_declared_package_is_skipped_ok(tmp_path):
     """No pyproject/setup/setup.cfg and no package dir -> not applicable."""
@@ -91,9 +104,12 @@ def test_no_declared_package_is_skipped_ok(tmp_path):
     assert result.get("skipped") is True
     assert "skipped" in (result.get("reason") or "").lower()
 
+
 def test_declared_package_without_layout_fails(tmp_path):
     """pyproject declares package but package dir missing -> installability failure."""
-    (tmp_path / "pyproject.toml").write_text('[project]\nname = "gloryev"\nversion = "0.1.0"\n')
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "gloryev"\nversion = "0.1.0"\n'
+    )
     result = check_installability(str(tmp_path), python_bin=None)
     assert result["ok"] is False
     assert "package" in (result.get("reason") or "").lower()
