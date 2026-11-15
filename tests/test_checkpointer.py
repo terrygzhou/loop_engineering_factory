@@ -13,6 +13,7 @@ was deleted in EYW-235). Covers:
 - graph-level HIL interrupt → resume → cross-instance persistence (e2e)
 - old module is gone (guard against re-introduction)
 """
+
 import asyncio
 import sqlite3
 import threading
@@ -187,7 +188,7 @@ class TestLazySaverList:
 
         async def use():
             for i in range(3):
-                await saver.aput(_config("thread-a"), self._cp(f"cp-00{i+1}"), {}, {})
+                await saver.aput(_config("thread-a"), self._cp(f"cp-00{i + 1}"), {}, {})
             out = [t async for t in saver.alist(_config("thread-a"), limit=2)]
             await saver.close()
             return out
@@ -364,7 +365,9 @@ class TestWorkflowStateRoundTrip:
         }
 
         async def use():
-            await saver.aput(_config("roundtrip-thread"), checkpoint, {"source": "test"}, {})
+            await saver.aput(
+                _config("roundtrip-thread"), checkpoint, {"source": "test"}, {}
+            )
             fetched = await saver.aget_tuple(_config("roundtrip-thread"))
             await saver.close()
             return fetched
@@ -444,7 +447,9 @@ class TestGraphInterruptResumeE2E:
 
             # ── Run 2 (same loop): resume with Command(resume=...) ──
             out = None
-            async for chunk in graph.astream(Command(resume="yes"), config, stream_mode="values"):
+            async for chunk in graph.astream(
+                Command(resume="yes"), config, stream_mode="values"
+            ):
                 out = chunk
             assert out is not None and out["answer"] == "yes"
             assert out["total"] == 1

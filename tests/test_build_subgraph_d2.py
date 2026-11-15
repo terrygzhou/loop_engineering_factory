@@ -1,4 +1,5 @@
 """D2: UAT skip must not report uat_pass_rate = 1.0."""
+
 import graph.nodes.build_subgraph_legacy as bg
 
 # run_command is imported into the module namespace via
@@ -33,7 +34,9 @@ def _child(tmp_path, **over):
         "uat_result": "pass",
         "uat_pass_rate": 1.0,
         "uat_output": "ok",
-        "project_path": str(tmp_path),  # mapping writes backlog.md under <project>/build/
+        "project_path": str(
+            tmp_path
+        ),  # mapping writes backlog.md under <project>/build/
         "int_test_result": "pass",
     }
     base.update(over)
@@ -134,7 +137,8 @@ def test_unit_test_daemon_unavailable_skips_item(monkeypatch, tmp_path):
     monkeypatch.setattr(bln, "docker_daemon_available", lambda *a, **k: False)
     # Make the docker build fail (rc != 0) so the daemon-unavailable branch fires.
     monkeypatch.setattr(
-        bg, "run_command",
+        bg,
+        "run_command",
         lambda *a, **k: (1, "", "cannot connect to the Docker daemon"),
     )
     state = _substate_at_unit_test(tmp_path)
@@ -152,7 +156,8 @@ def test_unit_test_daemon_available_hard_fails(monkeypatch, tmp_path):
 
     monkeypatch.setattr(bln, "docker_daemon_available", lambda *a, **k: True)
     monkeypatch.setattr(
-        bg, "run_command",
+        bg,
+        "run_command",
         lambda *a, **k: (1, "", "build error: no such file"),
     )
     state = _substate_at_unit_test(tmp_path)
@@ -171,7 +176,8 @@ def test_int_test_daemon_unavailable_skips(monkeypatch, tmp_path):
 
     monkeypatch.setattr(bln, "docker_daemon_available", lambda *a, **k: False)
     monkeypatch.setattr(
-        bg, "run_command",
+        bg,
+        "run_command",
         lambda *a, **k: (1, "", "cannot connect to the Docker daemon"),
     )
     state = _substate_at_int_test(tmp_path)

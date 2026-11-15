@@ -1,0 +1,616 @@
+{
+  "app": {
+    "name": "Loop Factory Lite",
+    "description": "Dify orchestrator for the Loop Engineering Factory (EYW-494 Option D). Stateless; durable state lives in the LEF checkpointer. Drive LEF via the lef_run / lef_resume MCP tools; host the BUILD-report Code-node here.",
+    "mode": "workflow",
+    "icon": "",
+    "icon_background": "#DCE9E4"
+  },
+  "workflow": {
+    "graph": {
+      "nodes": [
+        {
+          "id": "start-1",
+          "type": "start",
+          "position": {
+            "x": 80,
+            "y": 280
+          },
+          "data": {
+            "type": "start",
+            "title": "Start",
+            "desc": "Collect the LEF run id, target phase, and initial payload (JSON string).",
+            "variables": [
+              {
+                "variable": "run_id",
+                "type": "text-input",
+                "label": "LEF run_id",
+                "required": true,
+                "description": "Client-chosen run id (e.g. Paperclip issue id); equals the LangGraph thread id."
+              },
+              {
+                "variable": "phase",
+                "type": "text-input",
+                "label": "Target phase",
+                "required": true,
+                "description": "LEF phase to start/continue at, e.g. discover, define, plan, build."
+              },
+              {
+                "variable": "payload_json",
+                "type": "paragraph",
+                "label": "Initial payload JSON",
+                "required": false,
+                "description": "JSON string: initial WorkflowState payload for a new run (project_name, spec, auto_approve, ...). Ignored when resuming."
+              },
+              {
+                "variable": "resume",
+                "type": "checkbox",
+                "label": "Resume an existing paused run?",
+                "required": false,
+                "description": "true → the workflow drives lef_resume(checkpoint_id=run_id, answers=payload_json parsed as answers) instead of lef_run."
+              }
+            ]
+          }
+        },
+        {
+          "id": "lef_run-1",
+          "type": "tool",
+          "position": {
+            "x": 340,
+            "y": 180
+          },
+          "data": {
+            "type": "tool",
+            "title": "lef_run",
+            "desc": "MCP tool: fire-and-forget start of the LEF workflow at the named phase. Returns status=running + checkpoint_id in milliseconds; the pipeline streams in the background.",
+            "provider_id": "lef-mcp",
+            "provider_type": "mcp",
+            "provider_name": "lef-mcp",
+            "tool_name": "lef_run",
+            "tool_label": "lef_run",
+            "tool_configurations": {},
+            "tool_node_version": "2",
+            "tool_parameters": {
+              "phase": {
+                "type": "variable",
+                "value": [
+                  "start-1",
+                  "phase"
+                ]
+              },
+              "run_id": {
+                "type": "variable",
+                "value": [
+                  "start-1",
+                  "run_id"
+                ]
+              },
+              "payload": {
+                "type": "variable",
+                "value": [
+                  "start-1",
+                  "payload_json"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "lef_resume-1",
+          "type": "tool",
+          "position": {
+            "x": 340,
+            "y": 420
+          },
+          "data": {
+            "type": "tool",
+            "title": "lef_resume",
+            "desc": "MCP tool: fire-and-forget re-attach to a paused run and feed HIL answers; returns status=running — poll lef_poll for the terminal result. checkpoint_id = the run_id from a prior paused lef_run.",
+            "provider_id": "lef-mcp",
+            "provider_type": "mcp",
+            "provider_name": "lef-mcp",
+            "tool_name": "lef_resume",
+            "tool_label": "lef_resume",
+            "tool_configurations": {},
+            "tool_node_version": "2",
+            "tool_parameters": {
+              "checkpoint_id": {
+                "type": "variable",
+                "value": [
+                  "start-1",
+                  "run_id"
+                ]
+              },
+              "answers": {
+                "type": "variable",
+                "value": [
+                  "start-1",
+                  "payload_json"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "build_report-1",
+          "type": "code",
+          "position": {
+            "x": 600,
+            "y": 300
+          },
+          "data": {
+            "type": "code",
+            "title": "build_report",
+            "desc": "Normalise the lef_run start receipt into a schema-valid build_report manifest. Tolerant: empty/degenerate input degrades to status=partial instead of crashing the run. The terminal LEF result is emitted separately on the end node from lef_poll (last poll).",
+            "variables": [
+              {
+                "variable": "raw",
+                "value_selector": [
+                  "lef_run-1",
+                  "text"
+                ],
+                "type": "string"
+              }
+            ],
+            "outputs": {
+              "manifest": {
+                "type": "object",
+                "value": {}
+              }
+            },
+            "code": "\"\"\"BUILD-report Code-node body for the Dify \"Loop Factory Lite\" workflow.\n\nPasted-into-Dify variant: self-contained (no repo imports — Dify's Code-node\nsandbox cannot import repo modules). The constants below mirror\n`dify/constants.py`; `tests/test_dify_scaffold.py` pins the repo version\nagainst `schemas/build_report.json`, so drift here is caught by the CI\nshared-schema guard.\n\nDify Code-node contract:\n- input : `raw` — the lef_run/lef_resume MCP tool's text output (a JSON\n  string of the WorkflowState payload: status / run_id / checkpoint_id / ...),\n  or a BUILD-report manifest dict / JSON string. The LEF WorkflowState has\n  no top-level status in the BUILD-report manifest vocabulary\n  (pass/fail/partial), so LEF result payloads degrade to status=\"partial\" —\n  the documented, intentional semantics of this producer node.\n- output: `{\"manifest\": ...}` — a dict that validates against the\n  producer-side `schemas/build_report.json` shape, with permissive\n  reader-side coercions so LEF's `_parse_build_report` accepts it.\n\nNever raises: empty/unparseable tool output degrades to a partial manifest\nso a degenerate MCP response cannot take the whole workflow down (EYW-559).\n\"\"\"\n\nimport json\n\n# STATUS vocabulary (Decision 1, build_report contract).\n# Must match schemas/build_report.json + dify/constants.py (CI-guarded).\nSTATUS_ENUM = [\"pass\", \"fail\", \"partial\"]\n\n# Coercion default for a status value outside the manifest vocabulary —\n# LEF run statuses like \"completed\" / \"paused\" (and a missing status)\n# always degrade here; the producer never raises (EYW-559).\nPARTIAL = \"partial\"\n\n# Safe defaults applied to optional fields when absent or wrongly-typed.\n_DEFAULTS = {\n    \"test_results\": \"\",\n    \"files\": [],\n    \"errors\": [],\n}\n\n\ndef main(raw):\n    \"\"\"Normalise a raw BUILD/LEF outcome into a schema-valid manifest.\n\n    `raw` arrives as the MCP tool's text output (a JSON string). Parse it\n    best-effort; an empty/unparseable payload degrades to a partial\n    manifest. Never raises — the Code-node must not take the whole\n    workflow down on a degenerate tool response.\n    \"\"\"\n    if isinstance(raw, dict):\n        # Direct dict input.\n        manifest = dict(raw)\n    else:\n        # Text input: the MCP tool's output arrives as a JSON string.\n        if raw is None:\n            raw = \"\"\n        if not isinstance(raw, str):\n            raw = str(raw)\n        manifest = {}\n        if raw.strip():\n            try:\n                parsed = json.loads(raw)\n            except ValueError:\n                parsed = None\n            if isinstance(parsed, dict):\n                manifest = dict(parsed)\n            elif isinstance(parsed, list) and parsed and isinstance(parsed[0], dict):\n                manifest = dict(parsed[0])\n\n    # Status: keep in-domain values verbatim; coerce anything else to\n    # partial (LEF run statuses like \"completed\" are out-of-vocabulary).\n    status = manifest.get(\"status\")\n    if not isinstance(status, str) or status not in STATUS_ENUM:\n        manifest[\"status\"] = PARTIAL\n\n    # Optional fields: safe defaults win when the key is absent or wrongly-typed\n    # (exact same coercions as the repo `build_report_code.py` producer — the\n    # two producers must yield byte-identical manifests for identical input).\n    for key, default in _DEFAULTS.items():\n        val = manifest.get(key)\n        if key == \"test_results\":\n            manifest[key] = val if isinstance(val, str) else default\n        else:  # files / errors\n            manifest[key] = (\n                [str(item) for item in val] if isinstance(val, list) else default\n            )\n\n    # Preserve LEF provenance (run id + checkpoint) when present.\n    for prov in (\"run_id\", \"checkpoint_id\"):\n        if prov in manifest:\n            manifest[prov] = manifest[prov]\n\n    return {\"manifest\": manifest}\n",
+            "code_language": "python3"
+          }
+        },
+        {
+          "id": "end-1",
+          "type": "end",
+          "position": {
+            "x": 860,
+            "y": 280
+          },
+          "data": {
+            "type": "end",
+            "title": "End",
+            "desc": "Emit the LEF status/checkpoint payload + the normalised build_report manifest.",
+            "outputs": [
+              {
+                "variable": "lef_result",
+                "value_selector": [
+                  "lef_status_code-1",
+                  "lef_result_text"
+                ],
+                "label": "LEF terminal result (post-loop lef_poll_final via lef_status_code). Completed/paused/failed -> full payload JSON; still running -> empty",
+                "value_selector_label": "lef_status.lef_result_text"
+              },
+              {
+                "variable": "build_report_manifest",
+                "value_selector": [
+                  "build_report-1",
+                  "manifest"
+                ]
+              },
+              {
+                "variable": "resume_result",
+                "value_selector": [
+                  "lef_resume-1",
+                  "text"
+                ]
+              },
+              {
+                "variable": "lef_terminal",
+                "value_selector": [
+                  "lef_status_code-1",
+                  "lef_terminal"
+                ],
+                "label": "True when the final lef_poll carries a terminal (completed/paused/failed) payload"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cond-resume",
+          "type": "custom",
+          "position": {
+            "x": 400,
+            "y": 320
+          },
+          "data": {
+            "type": "if-else",
+            "title": "resume?",
+            "desc": "Route to lef_resume only when resume is checked",
+            "cases": [
+              {
+                "case_id": "true",
+                "logical_operator": "and",
+                "conditions": [
+                  {
+                    "id": "cond-resume-1",
+                    "variable_selector": [
+                      "start-1",
+                      "resume"
+                    ],
+                    "comparison_operator": "is",
+                    "value": "true",
+                    "var_type": "boolean"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "id": "lef_poll-1",
+          "type": "custom",
+          "position": {
+            "x": 200,
+            "y": 320
+          },
+          "positionAbsolute": {
+            "x": 200,
+            "y": 320
+          },
+          "width": 244,
+          "height": 120,
+          "sourcePosition": "right",
+          "targetPosition": "left",
+          "data": {
+            "type": "tool",
+            "title": "lef_poll",
+            "desc": "MCP tool: read the terminal status of the background LEF run (no re-streaming). status=running until completed/paused/failed. The loop break condition targets 'completed' only; paused/failed/unknown flow to end-1 as lef_result without the terminal payload.",
+            "provider_id": "lef-mcp",
+            "provider_type": "mcp",
+            "provider_name": "lef-mcp",
+            "tool_name": "lef_poll",
+            "tool_label": "lef_poll",
+            "tool_configurations": {},
+            "tool_node_version": "2",
+            "tool_parameters": {
+              "checkpoint_id": {
+                "type": "variable",
+                "value": [
+                  "start-1",
+                  "run_id"
+                ]
+              }
+            },
+            "loop_id": "loop-1",
+            "isInLoop": true
+          }
+        },
+        {
+          "id": "loop-1",
+          "type": "custom",
+          "position": {
+            "x": 140,
+            "y": 260
+          },
+          "positionAbsolute": {
+            "x": 140,
+            "y": 260
+          },
+          "width": 620,
+          "height": 260,
+          "sourcePosition": "right",
+          "targetPosition": "left",
+          "zIndex": 0,
+          "data": {
+            "type": "loop",
+            "title": "poll until terminal",
+            "desc": "Loop: lef_poll + 5 s sleep, bounded at 120 iterations (~10 min). Break condition: lef_poll-1.text contains 'completed' — for Dify 1.17 MCP tool nodes the `text` output is empty (structured output lands on `json`), so the break condition is effectively unreachable and the loop runs to its cap; the post-loop lef_poll_final-1 + lef_status_code-1 close the loop's stream race and surface the terminal payload on end-1.",
+            "loop_variables": [],
+            "output_type": "custom",
+            "loop_count": 120,
+            "is_normal_loop_node": true,
+            "start_type": "loop",
+            "output_selector": [],
+            "start_node_id": "loop-1start",
+            "logical_operator": "and",
+            "break_conditions": [
+              {
+                "id": "loop-1-break-terminal",
+                "variable_selector": [
+                  "lef_poll-1",
+                  "text"
+                ],
+                "comparison_operator": "contains",
+                "value": "completed",
+                "var_type": "string"
+              }
+            ]
+          }
+        },
+        {
+          "id": "lef_sleep-1",
+          "type": "custom",
+          "position": {
+            "x": 480,
+            "y": 320
+          },
+          "positionAbsolute": {
+            "x": 480,
+            "y": 320
+          },
+          "width": 244,
+          "height": 120,
+          "sourcePosition": "right",
+          "targetPosition": "left",
+          "parentId": "loop-1",
+          "extent": "parent",
+          "draggable": true,
+          "zIndex": 1,
+          "data": {
+            "type": "code",
+            "title": "wait 5s",
+            "desc": "Pace the poll loop: sleep 5s between lef_poll reads so a background LLM-bound LEF run has time to progress. Dify 1.17 has no delay node type; the code sandbox permits time.sleep.",
+            "variables": [],
+            "outputs": {
+              "sleep_s": {
+                "type": "number",
+                "value": 5
+              }
+            },
+            "code": "import time\n\n\ndef main():\n    \"\"\"Sleep 5 s to pace the lef_poll loop (Dify Code-node sandbox).\"\"\"\n    time.sleep(5)\n    return {\"sleep_s\": 5}\n",
+            "isInLoop": true,
+            "loop_id": "loop-1",
+            "code_language": "python3"
+          }
+        },
+        {
+          "id": "loop-1start",
+          "type": "custom-loop-start",
+          "parentId": "loop-1",
+          "extent": "parent",
+          "draggable": false,
+          "selectable": false,
+          "zIndex": 1002,
+          "position": {
+            "x": 60,
+            "y": 78
+          },
+          "data": {
+            "type": "loop-start",
+            "title": "",
+            "desc": "",
+            "selected": false,
+            "isInLoop": true
+          }
+        },
+        {
+          "id": "loop-1end",
+          "type": "custom",
+          "position": {
+            "x": 420,
+            "y": 78
+          },
+          "positionAbsolute": {
+            "x": 560,
+            "y": 78
+          },
+          "width": 244,
+          "height": 70,
+          "sourcePosition": "right",
+          "targetPosition": "left",
+          "zIndex": 1002,
+          "data": {
+            "type": "loop-end",
+            "title": "",
+            "desc": "",
+            "selected": false,
+            "isInLoop": true
+          },
+          "parentId": "loop-1",
+          "extent": "parent",
+          "draggable": false,
+          "selectable": false
+        },
+        {
+          "id": "lef_poll_final-1",
+          "type": "tool",
+          "position": {
+            "x": 900,
+            "y": 280
+          },
+          "positionAbsolute": {
+            "x": 900,
+            "y": 280
+          },
+          "width": 244,
+          "height": 120,
+          "sourcePosition": "right",
+          "targetPosition": "left",
+          "data": {
+            "type": "tool",
+            "title": "lef_poll (final)",
+            "desc": "MCP tool: one last lef_poll after the poll loop closes, so a terminal LEF payload is always captured regardless of how the loop exited. Its structured output lands on the node's `json` output (MCP tools leave `text` empty); lef_status_code-1 parses it.",
+            "provider_id": "lef-mcp",
+            "provider_type": "mcp",
+            "provider_name": "lef-mcp",
+            "tool_name": "lef_poll",
+            "tool_label": "lef_poll (final)",
+            "tool_configurations": {},
+            "tool_node_version": "2",
+            "tool_parameters": {
+              "checkpoint_id": {
+                "type": "variable",
+                "value": [
+                  "start-1",
+                  "run_id"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "id": "lef_status_code-1",
+          "type": "code",
+          "position": {
+            "x": 1180,
+            "y": 280
+          },
+          "positionAbsolute": {
+            "x": 1180,
+            "y": 280
+          },
+          "width": 244,
+          "height": 120,
+          "sourcePosition": "right",
+          "targetPosition": "left",
+          "data": {
+            "type": "code",
+            "title": "lef_status",
+            "desc": "Classify the final lef_poll text: lef_terminal = true when the text carries a terminal payload ('completed', 'paused', 'failed' — not just 'running').",
+            "variables": [
+              {
+                "variable": "text",
+                "value_selector": [
+                  "lef_poll_final-1",
+                  "text"
+                ],
+                "type": "string"
+              },
+              {
+                "variable": "poll_json",
+                "value_selector": [
+                  "lef_poll_final-1",
+                  "json"
+                ],
+                "type": "array[string]"
+              }
+            ],
+            "outputs": {
+              "lef_terminal": {
+                "type": "boolean",
+                "value": false
+              },
+              "lef_result_text": {
+                "type": "string",
+                "value": ""
+              }
+            },
+            "code": "import json\n\n\ndef main(text, poll_json):\n    \"\"\"Classify + surface the final lef_poll payload.\n\n    Dify 1.17 MCP tool nodes surface structured tool output on the\n    node's `json` output (an array of JSON-string chunks) and leave\n    `text` empty; the terminal payload is recovered from `poll_json`.\n    `lef_result_text` carries the terminal payload (JSON string) so the\n    end node's lef_result is a real, readable value; `lef_terminal`\n    classifies it (True only for completed/paused/failed — a still-\n    running or unparseable payload yields False + \"\"). Never raises.\n    \"\"\"\n    def _first_dict(obj):\n        \"\"\"Best-effort: first dict-bearing JSON value in `obj`.\"\"\"\n        if isinstance(obj, dict):\n            return obj\n        if isinstance(obj, list):\n            for item in obj:\n                found = _first_dict(item)\n                if found is not None:\n                    return found\n        return None\n\n    def _loads(raw):\n        if not raw:\n            return None\n        try:\n            return json.loads(raw)\n        except (ValueError, TypeError):\n            return None\n\n    payload = None\n    if isinstance(poll_json, str):\n        payload = _loads(poll_json)\n    elif isinstance(poll_json, (list, tuple)):\n        for chunk in poll_json:\n            if isinstance(chunk, (dict, list)):\n                found = _first_dict(chunk)\n                if found is not None:\n                    payload = found\n                    break\n            else:\n                parsed = _loads(chunk)\n                if parsed is not None:\n                    payload = parsed\n                    break\n    # Fall back to the plain text output (older Dify / non-MCP variants).\n    if payload is None and isinstance(text, str) and text.strip():\n        parsed = _loads(text)\n        if parsed is not None:\n            payload = parsed\n\n    terminal = False\n    result_text = \"\"\n    if isinstance(payload, dict):\n        terminal = payload.get(\"status\") in (\"completed\", \"paused\", \"failed\")\n        result_text = json.dumps(payload) if terminal else \"\"\n    return {\"lef_terminal\": terminal, \"lef_result_text\": result_text}\n",
+            "code_language": "python3"
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "build_report-end",
+          "source": "build_report-1",
+          "sourceHandle": "source",
+          "target": "end-1",
+          "targetHandle": "target"
+        },
+        {
+          "id": "start-cond",
+          "source": "start-1",
+          "sourceHandle": "source",
+          "target": "cond-resume",
+          "targetHandle": "target"
+        },
+        {
+          "id": "cond-false",
+          "source": "cond-resume",
+          "sourceHandle": "false",
+          "target": "lef_run-1",
+          "targetHandle": "target"
+        },
+        {
+          "id": "cond-true",
+          "source": "cond-resume",
+          "sourceHandle": "true",
+          "target": "lef_resume-1",
+          "targetHandle": "target"
+        },
+        {
+          "id": "lef_resume-end",
+          "source": "lef_resume-1",
+          "sourceHandle": "source",
+          "target": "end-1",
+          "targetHandle": "target"
+        },
+        {
+          "id": "e-lef_run-loop",
+          "source": "lef_run-1",
+          "target": "loop-1",
+          "sourceHandle": "source",
+          "targetHandle": "target",
+          "type": "custom",
+          "data": {
+            "sourceType": "tool",
+            "targetType": "loop",
+            "configurable": [
+              "loop"
+            ]
+          }
+        },
+        {
+          "id": "e-loop-start-poll",
+          "source": "loop-1start",
+          "target": "lef_poll-1",
+          "sourceHandle": "source",
+          "targetHandle": "target",
+          "type": "custom",
+          "data": {
+            "sourceType": "loop-start",
+            "targetType": "tool",
+            "isInLoop": true,
+            "loop_id": "loop-1"
+          }
+        },
+        {
+          "id": "e-poll-sleep",
+          "source": "lef_poll-1",
+          "target": "lef_sleep-1",
+          "sourceHandle": "source",
+          "targetHandle": "target",
+          "type": "custom",
+          "data": {
+            "sourceType": "tool",
+            "targetType": "code",
+            "isInLoop": true,
+            "loop_id": "loop-1"
+          }
+        },
+        {
+          "id": "e-sleep-loopend",
+          "source": "lef_sleep-1",
+          "target": "loop-1end",
+          "sourceHandle": "source",
+          "targetHandle": "target"
+        },
+        {
+          "id": "loop-final-poll",
+          "source": "loop-1",
+          "sourceHandle": "source",
+          "target": "lef_poll_final-1",
+          "targetHandle": "target"
+        },
+        {
+          "id": "final-poll-status",
+          "source": "lef_poll_final-1",
+          "sourceHandle": "source",
+          "target": "lef_status_code-1",
+          "targetHandle": "target"
+        },
+        {
+          "id": "status-build-report",
+          "source": "lef_status_code-1",
+          "sourceHandle": "source",
+          "target": "build_report-1",
+          "targetHandle": "target"
+        }
+      ],
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "zoom": 1
+      }
+    },
+    "environment_variables": [],
+    "features": {},
+    "conversation_variables": []
+  },
+  "version": "0.2.0",
+  "_note": "EYW-559 fire-and-forget polling: lef_run returns running in ms; loop-1 (loop node, loop_count=120) repeats lef_poll-1 (MCP tool) + lef_sleep-1 (Code node, time.sleep(5) — Dify 1.17 has no delay node type) for up to ~10 min. Dify 1.17 MCP tool nodes surface structured tool output on the node's `json` output (an array of JSON-string chunks) and leave `text` empty, so the loop's 'text contains completed' break condition is effectively unreachable and the loop runs to its 120-iteration cap — documented, bounded, and fast enough per iteration (5 s sleep + one cheap MCP poll). The post-loop lef_poll_final-1 (single lef_poll call AFTER the loop) closes the loop's output-stream race ('Stream lef_poll-1.text is already closed'), and lef_status_code-1 parses its `json` output into lef_result_text (terminal payload JSON) + lef_terminal (boolean). end-1.lef_result = lef_result_text; end-1.lef_terminal = lef_terminal. The lef_run receipt still feeds build_report-1 (tolerant degrade to status=partial). Verified live on Dify 1.17: workflow run eyw559-final2-1791683657 -> status=succeeded, post-loop lef_poll_final json=[status=completed, next_phase, artifacts...], lef_result=full payload, lef_terminal=true."
+}

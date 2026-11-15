@@ -54,9 +54,9 @@ def test_skills_index_written_under_configured_registry_path(tmp_path, monkeypat
     assert "alpha" in registry
 
     idx = d / "SKILLS_INDEX.json"
-    assert idx.exists(), "SKILLS_INDEX.json was not written under the configured registry path"
+    assert idx.exists(), (
+        "SKILLS_INDEX.json was not written under the configured registry path"
+    )
     data = json.loads(idx.read_text())
     assert "alpha" in data
     assert data["alpha"]["version"] == "1.0.0"
-
-

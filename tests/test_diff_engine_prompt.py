@@ -52,7 +52,7 @@ def prompt_templates_file(tmp_path, monkeypatch):
         "spec_generation = "
         '"""Write a markdown specification.\n'
         'Section: "Use cases" — list them one per bullet.\n'
-        "End with an acceptance-test block.\"\"\"\n"
+        'End with an acceptance-test block."""\n'
     )
     monkeypatch.setattr(
         diff_mod,
@@ -123,7 +123,7 @@ def test_value_with_triple_quote_sequence_cannot_break_out(prompt_templates_file
         "spec_generation = "
         '"""Write a markdown specification.\n'
         'Section: "Use cases" — list them one per bullet.\n'
-        "End with an acceptance-test block.\"\"\"\n"
+        'End with an acceptance-test block."""\n'
     )
 
     # Value that contains a triple-quote sequence — the classic

@@ -8,7 +8,7 @@ Marked @pytest.mark.integration so it can be skipped with `-m "not integration"`
 """
 
 import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 from graph.edges import route_phase, _forward_paths, VALID_PHASES, END_MARKER
 from graph.state import CycleMetrics
@@ -225,7 +225,9 @@ class TestWorkflowLifecycle:
         assert route_phase(state) == END_MARKER
 
     def test_error_in_state_routes_to_error(self):
-        state = _make_state("DEFINE", error="Something broke", metrics=CycleMetrics(spec_confidence=0.9))
+        state = _make_state(
+            "DEFINE", error="Something broke", metrics=CycleMetrics(spec_confidence=0.9)
+        )
         # Even with passing metrics, error state forces ERROR routing
         assert route_phase(state) == "ERROR"
 
@@ -241,8 +243,18 @@ class TestWorkflowLifecycle:
             assert phase in VALID_PHASES
 
     def test_valid_phases_complete(self):
-        expected = {"DISCOVER", "DEFINE", "PLAN", "ARCH_REVIEW", "BUILD",
-                    "SEED_DATA", "VERIFY", "SHIP", "REFLECT", "ERROR"}
+        expected = {
+            "DISCOVER",
+            "DEFINE",
+            "PLAN",
+            "ARCH_REVIEW",
+            "BUILD",
+            "SEED_DATA",
+            "VERIFY",
+            "SHIP",
+            "REFLECT",
+            "ERROR",
+        }
         assert expected.issubset(VALID_PHASES)
 
     def test_full_chain_coverage(self):

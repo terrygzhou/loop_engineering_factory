@@ -15,8 +15,6 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-import pytest
-
 
 # ── graph.edges.increment_loop (pure helper) ────────────────────────
 
@@ -128,6 +126,7 @@ def test_second_low_confidence_run_persists_counter_two_and_logs(tmp_path, monke
     def _writer_factory():
         def _w(event: dict):
             events.append(event)
+
         return _w
 
     monkeypatch.setattr(define_mod, "safe_stream_writer", _writer_factory)

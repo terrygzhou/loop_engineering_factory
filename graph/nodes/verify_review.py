@@ -59,6 +59,42 @@ def _build_review_context(files: list[dict], spec_text: str) -> str:
     return "\n".join(parts)
 
 
+# ── SOLN traceability advisory ──────────────────────────────────────
+
+
+def _soln_traceability_advisory(soln_design: dict) -> str:
+    """Build the SOLN traceability advisory block for the LLM review prompt.
+
+    Emitted only when ``soln_design`` is present (``artifacts`` set
+    ``arckit_solution_design``). Lists the union of (a) traceability
+    rows whose Status is not "Mapped" and (b) free-text open items,
+    keyed to the requirement ID where available. Advisory LLM-review
+    text only — ``verify_status`` semantics (Decision 2) are unchanged.
+    Returns "" when there is nothing to report (all rows Mapped and
+    no open items).
+    """
+    lines: list[str] = []
+    for row in soln_design.get("traceability") or []:
+        status = str(row.get("status", "")).strip()
+        if status.lower() == "mapped":
+            continue
+        req_id = str(row.get("id", "")).strip()
+        if req_id:
+            lines.append(f"- {req_id}: {status or 'unmapped'}")
+        else:
+            lines.append(f"- (unkeyed): {status or 'unmapped'}")
+    for item in soln_design.get("open_items") or []:
+        item = str(item).strip()
+        if item:
+            lines.append(f"- (open item) {item}")
+    if not lines:
+        return ""
+    return (
+        "\nSOLN TRACEABILITY ADVISORY — requirements not fully mapped "
+        "to design (advisory only; does not gate the run):\n" + "\n".join(lines)
+    )
+
+
 # ── Review-result parser ────────────────────────────────────────────
 
 

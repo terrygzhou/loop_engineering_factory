@@ -173,6 +173,7 @@ def run_command(
     except Exception as e:
         return -1, "", f"Execution error: {e}"
 
+
 def docker_daemon_available(timeout: int = 5) -> bool:
     """Return True if a Docker daemon is reachable in this environment.
 
@@ -190,9 +191,6 @@ def docker_daemon_available(timeout: int = 5) -> bool:
     probe must connect. A missing socket or a daemon connection error
     both mean "not available".
     """
-    import os
-    import subprocess
-
     # Honor an explicit DOCKER_HOST (tcp://, unix://, ...) when set.
     docker_host = os.environ.get("DOCKER_HOST", "")
     socket_candidates = [docker_host] if docker_host else []
@@ -219,7 +217,6 @@ def docker_daemon_available(timeout: int = 5) -> bool:
         return False
     except Exception:
         return False
-
 
 
 def find_docker_project(project_path: str) -> str:
@@ -287,7 +284,7 @@ def resolve_app_service(docker_proj: str) -> str:
     return "app"  # default fallback
 
 
-def parse_tasks_to_backlog(tasks_text: str) -> list[dict]:
+def parse_tasks_to_backlog(tasks_text: str, spec_text: str = "") -> list[dict]:
     """Parse task list into backlog items."""
     items, task_num = [], 0
     for line in tasks_text.split("\n"):
@@ -300,7 +297,22 @@ def parse_tasks_to_backlog(tasks_text: str) -> list[dict]:
                 {"id": task_num, "description": desc.strip(), "status": "pending"}
             )
     if not items:
-        items.append({"id": 1, "description": "Implement feature", "status": "pending"})
+        # Robustness (2026-10-12 glo-digital-transform run): a vague
+        # "Implement feature" placeholder causes the local LLM to hallucinate
+        # an agent-tool preamble instead of === FILE: === blocks. Derive
+        # concrete backlog lines from the spec instead.
+        spec_lines = [
+            ln.strip()
+            for ln in spec_text.splitlines()
+            if ln.strip() and not ln.strip().startswith("#")
+        ]
+        if spec_lines:
+            for i, ln in enumerate(spec_lines[:5], start=1):
+                items.append({"id": i, "description": ln[:100], "status": "pending"})
+        else:
+            items.append(
+                {"id": 1, "description": "Implement feature", "status": "pending"}
+            )
     return items
 
 

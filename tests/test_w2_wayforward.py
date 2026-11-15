@@ -207,8 +207,10 @@ class _FakeLLM:
         self.calls += 1
         if self.calls <= self.fail_times:
             raise self.exc
+
         class _R:
             content = "ok"
+
         return _R()
 
 
@@ -261,16 +263,22 @@ def test_invoke_skill_returns_none_on_llm_error(monkeypatch):
     # Note: invoke_skill imports tracer/health_module INSIDE the function
     # (`from service.otel_instrumentor import tracer`), so we patch the
     # source modules' attributes, not mod.tracer (mod doesn't have it).
-    monkeypatch.setattr(mod, "prepare_context_for_llm", lambda c, max_tokens=None: {
-        "context": "ctx",
-        "total_tokens": 10,
-        "headroom": {"headroom_pct": 100.0},
-    })
+    monkeypatch.setattr(
+        mod,
+        "prepare_context_for_llm",
+        lambda c, max_tokens=None: {
+            "context": "ctx",
+            "total_tokens": 10,
+            "headroom": {"headroom_pct": 100.0},
+        },
+    )
     monkeypatch.setattr(mod, "log_llm_call", lambda **kw: None)
 
     from service import health as health_module
+
     monkeypatch.setattr(health_module, "track_llm", lambda **kw: None)
     from service import otel_instrumentor as otel_mod
+
     monkeypatch.setattr(
         otel_mod.tracer, "record_llm_call", lambda **kw: None, raising=False
     )
@@ -530,9 +538,7 @@ def test_review_interrupt_payload_includes_build_mode(monkeypatch):
     monkeypatch.setattr(review_module, "PxGate", _FakePxGate)
     monkeypatch.setattr(review_module, "scan_achg_context", lambda root: {})
     monkeypatch.setattr(review_module, "pending_achg_ids", lambda ctx: [])
-    monkeypatch.setattr(
-        review_module, "AuditLog", lambda *a, **kw: _NoopAudit()
-    )
+    monkeypatch.setattr(review_module, "AuditLog", lambda *a, **kw: _NoopAudit())
 
     state = {
         "cycle_id": "1",
@@ -607,6 +613,8 @@ class _FakePxGate:
         class _R:
             passed = True
             failures = []
+
             def to_artifact(self):
                 return {"passed": True, "failures": []}
+
         return _R()

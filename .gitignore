@@ -46,7 +46,6 @@ tests/uat_runner.py
 
 # Logs and tests directories
 logs/
-tests/
 
 # Workflow output directory
 output/

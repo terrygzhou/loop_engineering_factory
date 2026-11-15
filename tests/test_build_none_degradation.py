@@ -18,9 +18,6 @@ coerce the result to `""`, and record an entry in `state["errors"]`.
 from __future__ import annotations
 
 
-import pytest
-
-
 def _base_build_state(**overrides) -> dict:
     """Minimal BuildSubState dict for BUILD sub-node tests."""
     state = {
@@ -118,7 +115,7 @@ def test_implement_node_no_typeerror_when_prior_code_none(monkeypatch):
     monkeypatch.setattr(bln, "_invoke_skill", fake_invoke_skill)
 
     # No TypeError must escape; the test-gen context must be "" (str), not None.
-    out = bln.implement_node(state)
+    bln.implement_node(state)
     assert captured["context"] == ""
 
 

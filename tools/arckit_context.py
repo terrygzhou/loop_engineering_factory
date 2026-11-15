@@ -19,6 +19,7 @@ ARCKIT_ADVISORY_KEYS: tuple[str, ...] = (
     "arckit_nfr_constraints",
     "arckit_security_controls",
     "arckit_data_model",
+    "arckit_solution_design",
 )
 
 

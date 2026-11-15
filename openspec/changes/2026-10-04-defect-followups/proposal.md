@@ -120,7 +120,7 @@ backlog is honest about what is auto-approvable vs. what needs a human call.
 - Policy (B1, if chosen): legacy runner config/policy doc.
 - Spec deltas: `build-delegation` (LLM file-block parse is path-safe; prompt
   uses template placeholders), `engineering-conventions` (no in-place mutation
-  + LLM-captured paths are sanitized before write), `observability` (long-run
+  - LLM-captured paths are sanitized before write), `observability` (long-run
   heartbeat + stop-reason logging for B1).
 
 ## Needs decision (backlog flags)

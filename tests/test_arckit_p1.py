@@ -42,7 +42,9 @@ class TestOastrExtraction:
         assert rec.schema_valid, rec.errors
         p = rec.parsed
         assert p["document_id"] == "ARC-001-OASTR-v1.0"
-        dims = {d.get("dimension", ""): d.get("description", "") for d in p["dimensions"]}
+        dims = {
+            d.get("dimension", ""): d.get("description", "") for d in p["dimensions"]
+        }
         assert "Customer Segments" in dims and "Value Proposition" in dims
         assert p["defend"], "defend track rows missing"
         assert p["attack"], "attack track rows missing"
@@ -65,7 +67,8 @@ class TestOastrExtraction:
 
     def test_oastr_without_canvas_is_malformed(self, tmp_path):
         _write(
-            tmp_path, "projects/001-underwriting/ARC-001-OASTR-v1.0.md",
+            tmp_path,
+            "projects/001-underwriting/ARC-001-OASTR-v1.0.md",
             "\n".join(
                 [
                     "# Agile Strategy Canvas",
@@ -116,7 +119,8 @@ class TestTransFallback:
 
     def test_trans_without_waves_is_malformed(self, tmp_path):
         _write(
-            tmp_path, "projects/001-underwriting/ARC-001-TRANS-v1.0.md",
+            tmp_path,
+            "projects/001-underwriting/ARC-001-TRANS-v1.0.md",
             "\n".join(
                 [
                     "# Transition Architecture",
@@ -160,7 +164,8 @@ class TestBpcmGapaSeeds:
 
     def test_bpcm_without_hierarchy_is_malformed(self, tmp_path):
         _write(
-            tmp_path, "projects/001-underwriting/ARC-001-BPCM-v1.0.md",
+            tmp_path,
+            "projects/001-underwriting/ARC-001-BPCM-v1.0.md",
             "\n".join(
                 [
                     "# Business Capability Map",
@@ -195,7 +200,8 @@ class TestBpcmGapaSeeds:
 
     def test_gapa_without_content_is_malformed(self, tmp_path):
         _write(
-            tmp_path, "projects/001-underwriting/ARC-001-GAPA-v1.0.md",
+            tmp_path,
+            "projects/001-underwriting/ARC-001-GAPA-v1.0.md",
             "\n".join(["# Gap Analysis", "", "## 1. Capability Gap Matrix", ""]),
         )
         ctx = load_arckit_artifacts(str(tmp_path))
@@ -234,9 +240,7 @@ class TestDiscoverStrategyWaves:
         monkeypatch.setattr(
             "graph.nodes.discover._refine_idea", lambda *a, **k: "[MOCK-REFINE]"
         )
-        monkeypatch.setattr(
-            "graph.nodes.discover._build_context", lambda *a, **k: "{}"
-        )
+        monkeypatch.setattr("graph.nodes.discover._build_context", lambda *a, **k: "{}")
         monkeypatch.setattr(
             "graph.nodes.discover._generate_requirement_via_fabric",
             lambda *a, **k: "# Mock requirement\n",

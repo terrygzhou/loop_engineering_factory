@@ -58,6 +58,7 @@ def _build_prompt(state: dict) -> str:
         ("arckit_integration_standards", "INTEGRATION STANDARDS"),
         ("arckit_security_controls", "SECURITY CONTROLS"),
         ("arckit_nfr_constraints", "NFR CONSTRAINTS"),
+        ("arckit_solution_design", "SOLUTION DESIGN"),
     ):
         raw = artifacts.get(key)
         if raw:

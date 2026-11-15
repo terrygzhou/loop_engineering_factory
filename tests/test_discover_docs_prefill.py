@@ -67,7 +67,7 @@ def mock_llm(monkeypatch):
     captured = {}
 
     def fake(*args, **kwargs):
-        captured["call"] = (args, kwargs)
+        captured.setdefault("calls", []).append((args, kwargs))
         return json.dumps(
             {
                 "seed": {
@@ -117,9 +117,7 @@ class TestDocPrefill:
         assert len(payload["questions"]) >= 6  # full list, unchanged
         assert result["interview_notes"] == "Human interview notes"
 
-    def test_docs_prefill_answers_and_trims_questions(
-        self, tmp_path, mock_llm
-    ):
+    def test_docs_prefill_answers_and_trims_questions(self, tmp_path, mock_llm):
         ctx = _plain_doc_tree(tmp_path)
         state = {
             "context_folder": str(ctx),
@@ -196,10 +194,17 @@ class TestDocPrefill:
         }
         # interrupt() outside a graph would raise — a clean return proves
         # no gate fired on this path. The ArcKit auto-populate path must not
-        # invoke the doc-prefill LLM.
+        # invoke the doc-prefill LLM (other DISCOVER calls — idea-refine,
+        # coding-principles, fabric context — are expected when the skills
+        # are registered).
         result = _run(tmp_path, state)
         assert "Auto-Interview:" in result["interview_notes"]
-        assert "call" not in mock_llm  # doc-prefill LLM never ran
+        prefill_calls = [
+            c
+            for c in mock_llm.get("calls", [])
+            if c[0] and c[0][0] == "You are an expert requirements extractor."
+        ]
+        assert not prefill_calls  # doc-prefill LLM never ran
 
 
 class TestPlainDocCollection:

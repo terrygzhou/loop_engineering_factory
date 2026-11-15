@@ -72,7 +72,13 @@ def test_emit_custom_event_dict_payload(bridge):
     bridge._last_phase = "PLAN"
     asyncio.run(
         bridge._emit_custom_event(
-            {"type": "progress", "phase": "PLAN", "step": "status", "detail": "Generating plan", "ts": 1.0}
+            {
+                "type": "progress",
+                "phase": "PLAN",
+                "step": "status",
+                "detail": "Generating plan",
+                "ts": 1.0,
+            }
         )
     )
     ev = bridge.events[-1]
@@ -111,7 +117,13 @@ def test_emit_custom_event_never_uses_reserved_actions(bridge):
     bridge._last_phase = "BUILD"
     asyncio.run(
         bridge._emit_custom_event(
-            {"type": "error", "phase": "BUILD", "step": "error", "detail": "UAT failed", "ts": 1.0}
+            {
+                "type": "error",
+                "phase": "BUILD",
+                "step": "error",
+                "detail": "UAT failed",
+                "ts": 1.0,
+            }
         )
     )
     ev = bridge.events[-1]

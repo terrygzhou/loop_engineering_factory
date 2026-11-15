@@ -435,7 +435,9 @@ class WorkflowBridge:
 
     async def _emit_stop_reason(self, reason: str, detail: str) -> None:
         payload = self._set_stop_reason(reason, detail)
-        ev = self.add_event("SYSTEM", "stop_reason", f"Stop reason: {reason}", {"stop_reason": payload})
+        ev = self.add_event(
+            "SYSTEM", "stop_reason", f"Stop reason: {reason}", {"stop_reason": payload}
+        )
         await self.broadcast(ev)
 
     async def broadcast(self, ev: dict):
@@ -536,7 +538,12 @@ class WorkflowBridge:
                 break
             phase = self.current_phase or self._last_phase or "SYSTEM"
             payload = {"type": "heartbeat", "ts": time.time(), "phase": phase}
-            ev = self.add_event(phase, "heartbeat", f"Heartbeat — {phase} still active", {"heartbeat": payload})
+            ev = self.add_event(
+                phase,
+                "heartbeat",
+                f"Heartbeat — {phase} still active",
+                {"heartbeat": payload},
+            )
             await self.broadcast(ev)
 
     async def abort(self):
@@ -620,7 +627,10 @@ class WorkflowBridge:
                 "messages": [],
             }
 
-        await self._emit_stop_reason("user_abort", f"Workflow aborted during {self._last_phase or self.current_phase or 'UNKNOWN'}")
+        await self._emit_stop_reason(
+            "user_abort",
+            f"Workflow aborted during {self._last_phase or self.current_phase or 'UNKNOWN'}",
+        )
         ev = self.add_event("SYSTEM", "aborted", "Workflow aborted — all state reset")
         await self.broadcast(ev)
         return {
@@ -1050,7 +1060,10 @@ class WorkflowBridge:
                 self.status = "idle"
                 self.current_phase = ""
                 self.waiting_for = None
-                await self._emit_stop_reason("cancelled", f"Workflow run cancelled in phase {self._last_phase or self.current_phase or 'UNKNOWN'}")
+                await self._emit_stop_reason(
+                    "cancelled",
+                    f"Workflow run cancelled in phase {self._last_phase or self.current_phase or 'UNKNOWN'}",
+                )
             else:
                 print("[Bridge] CancelledError ignored (status=complete)", flush=True)
             if _OTEL_BRIDGE and self._root_span:
@@ -1153,7 +1166,9 @@ class WorkflowBridge:
             f"[Bridge] Workflow complete, final state keys: {last_keys}",
             flush=True,
         )
-        await self._emit_stop_reason("completed", f"Cycle {self.cycle} complete — all phases done")
+        await self._emit_stop_reason(
+            "completed", f"Cycle {self.cycle} complete — all phases done"
+        )
         ev = self.add_event(
             "SYSTEM",
             "completed",

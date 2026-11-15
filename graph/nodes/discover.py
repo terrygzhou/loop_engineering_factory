@@ -218,8 +218,12 @@ async def discover_node(state: dict) -> dict:
             _recipe = select_recipe(run_mode, recipes_dir=_cfg.paths.recipes_dir)
             if _recipe is not None:
                 recipe_shape = _recipe.shape_summary()
-        except RecipeError as e:  # a named-but-broken recipe: surface, don't crash the run
-            logging.getLogger("discover").warning("recipe selection failed for %r: %s", run_mode, e)
+        except (
+            RecipeError
+        ) as e:  # a named-but-broken recipe: surface, don't crash the run
+            logging.getLogger("discover").warning(
+                "recipe selection failed for %r: %s", run_mode, e
+            )
             recipe_shape = {}
 
     # ── Derive project_folder ──
@@ -434,6 +438,13 @@ async def discover_node(state: dict) -> dict:
         if arckit_ctx.nfr_constraints:
             artifacts["arckit_nfr_constraints"] = json.dumps(
                 arckit_ctx.nfr_constraints, indent=2
+            )
+        # SOLN solution design handoff (arckit-soln-artefact-intake):
+        # written only when a valid SOLN artefact is present; absent types
+        # leave the key unset (never sentinel values).
+        if arckit_ctx.solution_design:
+            artifacts["arckit_solution_design"] = json.dumps(
+                arckit_ctx.solution_design, indent=2
             )
 
     audit.log_node_output(

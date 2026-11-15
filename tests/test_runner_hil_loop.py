@@ -15,6 +15,7 @@ These tests pin its contract against a real compiled LangGraph state graph:
   two sequential DISCOVER resumes yield a counter of 2 read back from
   state's ``artifacts`` (the reader's source of truth).
 """
+
 import asyncio
 from unittest.mock import MagicMock
 
@@ -409,7 +410,9 @@ def test_hil_cli_sync_dispatches_on_hil_type_not_counter():
 
     with (
         patch.object(
-            ex.WorkflowRunner, "_cli_project_setup", return_value={"_pause": "project_setup"}
+            ex.WorkflowRunner,
+            "_cli_project_setup",
+            return_value={"_pause": "project_setup"},
         ) as setup_spy,
         patch.object(
             ex.WorkflowRunner, "_cli_interview", return_value={"_pause": "interview"}
@@ -478,14 +481,12 @@ def test_hil_auto_approve_dispatches_on_hil_type_not_counter():
         assert result2.get("_pause") == "project_setup"
 
 
-
 # ── force_interactive / non-TTY fail-safe regression tests ──────────────────
 
 
 def test_hil_cli_non_tty_falls_back_to_auto_approve_by_default():
     """_hil_cli on a non-TTY stdin must fall back to auto-approve defaults
     when force_interactive is False (headless/CI fail-safe)."""
-    import sys
     import graph.executor as ex
     from unittest.mock import patch, MagicMock
 
@@ -590,8 +591,6 @@ def test_workflowrunner_init_accepts_force_interactive():
         assert runner2.auto_approve is False
 
 
-
-
 # ── EYW: a swallowed stream error must surface on the CLI result ──────
 #
 # Regression guard for the "python main.py --interactive finishes in 0.0s
@@ -622,11 +621,14 @@ def _make_runner_with_patched_stream(captured_error):
     return runner, fake_astream_with_hil
 
 
-def test_run_interactive_surfaces_swallowed_stream_error():
+def test_run_interactive_surfaces_swallowed_stream_error(tmp_path, monkeypatch):
     """A stream error captured on the events sink must surface as result['error']."""
     import graph.executor as ex
     from unittest.mock import patch
 
+    # Keep WorkflowRunner's real checkpointer off /app/build (not writable
+    # on CI runners) via the CHECKPOINT_DB override the executor documents.
+    monkeypatch.setenv("CHECKPOINT_DB", str(tmp_path / "checkpoints.db"))
     runner, fake_stream = _make_runner_with_patched_stream(
         RuntimeError("aiosqlite checkpoint read failed")
     )
@@ -639,11 +641,12 @@ def test_run_interactive_surfaces_swallowed_stream_error():
     assert result.get("phase") == "DISCOVER"
 
 
-def test_run_interactive_no_error_when_stream_clean():
+def test_run_interactive_no_error_when_stream_clean(tmp_path, monkeypatch):
     """A clean run (no captured stream error) must NOT set result['error']."""
     import graph.executor as ex
     from unittest.mock import patch
 
+    monkeypatch.setenv("CHECKPOINT_DB", str(tmp_path / "checkpoints.db"))
     runner, _ = _make_runner_with_patched_stream(None)
 
     async def clean_stream(*args, **kwargs):

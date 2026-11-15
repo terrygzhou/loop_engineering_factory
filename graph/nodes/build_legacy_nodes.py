@@ -45,7 +45,9 @@ class BuildSubState(TypedDict):
     spec_text: str  # Refined spec
     tasks_text: str  # Task breakdown text
     skills: dict  # Skill registry
-    backlog: list[dict]  # Backlog items with status ("completed"/"failed"/"skipped"/"in-progress")
+    backlog: list[
+        dict
+    ]  # Backlog items with status ("completed"/"failed"/"skipped"/"in-progress")
     backlog_idx: int  # Index of current item being worked on
     impl_plan: str  # Implementation plan
     current_code: str  # Code generated for current item
@@ -150,7 +152,7 @@ def create_backlog_node(state: BuildSubState) -> BuildSubState:
     tasks_text = state["tasks_text"]
     project_folder = state["project_path"]
 
-    backlog_items = parse_tasks_to_backlog(tasks_text)
+    backlog_items = parse_tasks_to_backlog(tasks_text, state["spec_text"])
     build_dir = Path(project_folder) / "build"
     build_dir.mkdir(parents=True, exist_ok=True)
     backlog_path = build_dir / "backlog.md"
@@ -291,6 +293,36 @@ def implement_node(state: BuildSubState) -> BuildSubState:
                 f"Item {item['id']}: implementation LLM call failed (fatal) — "
                 f"no code generated this attempt"
             )
+        # Robustness (2026-10-12 glo-digital-transform run): when the model
+        # hallucinates an agent-tool preamble (OpenHands-style XML instead of
+        # === FILE: === blocks), parse_llm_output yields 0 files and the
+        # item hard-fails the retry budget. Re-prompt ONCE, in the same
+        # call context, demanding file blocks — no tools, no explanation.
+        parsed_files = parse_llm_output(item_code)[0] if item_code else []
+        if item_code and not parsed_files:
+            retry_task = (
+                "Your previous response contained no === FILE: === blocks, "
+                "so nothing was generated. Do NOT use tools or make any "
+                "comments. Output ONLY complete file blocks now, in exactly "
+                "this format, one block per file:\n"
+                "=== FILE: <relative/path/to/file.py> ===\n"
+                "```python\n...complete file content...\n```\n"
+                f"Task: {item_task}"
+            )
+            retry_result = _invoke_skill(
+                impl_skill["content"], retry_task, impl_context, llm=None
+            )
+            if retry_result:
+                item_code = retry_result
+                writer(
+                    {
+                        "type": "progress",
+                        "phase": "BUILD",
+                        "step": "IMPLEMENT",
+                        "detail": f"  → Item {item['id']}: re-prompted for file blocks; got {len(parse_llm_output(item_code)[0])} file(s)",
+                        "ts": time.time(),
+                    }
+                )
         # Cap to prevent unbounded memory growth
         state["all_generated_code"] = state["all_generated_code"][
             -bounds.artifacts.max_generated_code_entries :
@@ -310,7 +342,9 @@ def implement_node(state: BuildSubState) -> BuildSubState:
             "Output ONLY the file/command blocks — do not repeat or explain "
             "these instructions."
         )
-        test_code = _invoke_skill(tdd_skill["content"], tdd_task, item_code, llm=None) or ""
+        test_code = (
+            _invoke_skill(tdd_skill["content"], tdd_task, item_code, llm=None) or ""
+        )
 
     state["current_code"] = item_code
     state["test_code"] = test_code
@@ -387,8 +421,7 @@ def unit_test_node(state: BuildSubState) -> BuildSubState:
     written, rejected = write_files_to_project(files, docker_proj)
     if rejected:
         state["errors"].extend(
-            f"Item {item['id']}: rejected unsafe generated path {p!r}"
-            for p in rejected
+            f"Item {item['id']}: rejected unsafe generated path {p!r}" for p in rejected
         )
         state["errors"] = state["errors"][-bounds.feedback.max_error_entries :]
     writer(
@@ -506,9 +539,7 @@ def unit_test_node(state: BuildSubState) -> BuildSubState:
         return state
 
     # Health check
-    import subprocess as sp
-
-    sp.run(["sleep", "5"], timeout=10)
+    subprocess.run(["sleep", "5"], timeout=10)
     from config.loader import config as _cfg
 
     _health_url = _cfg.services.product.url + "/"
@@ -639,9 +670,7 @@ def int_test_node(state: BuildSubState) -> BuildSubState:
         state["errors"] = state["errors"][-bounds.feedback.max_error_entries :]
         return state
 
-    import subprocess as _sp
-
-    _sp.run(["sleep", "5"], timeout=10)
+    subprocess.run(["sleep", "5"], timeout=10)
 
     rc, health_out, _ = _run_command(
         f"curl -s -o /dev/null -w '%{{http_code}}' {_health_url}", timeout=30
@@ -770,9 +799,7 @@ Requirements:
     _svc = resolve_app_service(docker_proj)
 
     try:
-        import subprocess as _sp
-
-        result = _sp.run(
+        result = subprocess.run(
             ["docker", "compose", "exec", "-T", _svc, "python", "-m", "app.seed"],
             capture_output=True,
             text=True,
@@ -879,7 +906,9 @@ def deploy_gate_node(state: BuildSubState) -> BuildSubState:
         )
         state["uat_result"] = "skip"
         state["uat_output"] = "DEPLOY_GATE failed: container not running"
-        state["uat_pass_rate"] = 0.0  # skip: deployment not verified; VERIFY gate (Decision 2) owns the pass/fail verdict
+        state["uat_pass_rate"] = (
+            0.0  # skip: deployment not verified; VERIFY gate (Decision 2) owns the pass/fail verdict
+        )
         state["sub_phase"] = "DEPLOY_GATE"
         return state
 
@@ -901,7 +930,9 @@ def deploy_gate_node(state: BuildSubState) -> BuildSubState:
         )
         state["uat_result"] = "skip"
         state["uat_output"] = f"DEPLOY_GATE failed: HTTP {health_out.strip()}"
-        state["uat_pass_rate"] = 0.0  # skip: deployment not verified; VERIFY gate (Decision 2) owns the pass/fail verdict
+        state["uat_pass_rate"] = (
+            0.0  # skip: deployment not verified; VERIFY gate (Decision 2) owns the pass/fail verdict
+        )
         state["sub_phase"] = "DEPLOY_GATE"
         return state
 
@@ -1085,9 +1116,12 @@ def security_review_node(state: BuildSubState) -> BuildSubState:
             "Report findings and score the security posture.\n"
         )
 
-        result = _invoke_skill(
-            security_skill["content"], task, f"Project: {project_path}", llm=None
-        ) or ""
+        result = (
+            _invoke_skill(
+                security_skill["content"], task, f"Project: {project_path}", llm=None
+            )
+            or ""
+        )
         state["security_review"] = result[:5000]
         writer(
             {
@@ -1131,9 +1165,12 @@ def code_review_node(state: BuildSubState) -> BuildSubState:
             "Report findings and score the code quality.\n"
         )
 
-        result = _invoke_skill(
-            review_skill["content"], task, f"Project: {project_path}", llm=None
-        ) or ""
+        result = (
+            _invoke_skill(
+                review_skill["content"], task, f"Project: {project_path}", llm=None
+            )
+            or ""
+        )
         state.setdefault("code_review", "")
         state["code_review"] = result[: state["skills"].get("max_review_chars", 5000)]
         writer(

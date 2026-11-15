@@ -52,6 +52,11 @@ MD014: false
 MD022: false
 MD023: false
 MD024: false
+# Generated ArcKit fixtures carry the title twice (front-matter `title:` + H1),
+# which trips MD025 (multiple-top-level-headings). The H1 is a required input
+# to tools/arckit_loader.py, so disable the rule rather than strip the H1.
+MD025: false
+
 MD030: false
 MD031: false
 MD032: false

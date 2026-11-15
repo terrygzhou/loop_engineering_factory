@@ -6,6 +6,7 @@ templateVersion: "1.0"
 
 # Transition Architecture
 
+
 ## Document Control
 
 | Field | Value |

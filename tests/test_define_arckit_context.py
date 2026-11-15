@@ -9,8 +9,6 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
-import pytest
-
 
 def _state(tmp_path, **artifacts) -> dict:
     from tests.test_llm_failure_robustness import _base_state

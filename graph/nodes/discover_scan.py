@@ -116,10 +116,15 @@ def _detect_framework(project_path: str):
     """Detect framework from pyproject.toml or package.json deps."""
     base = Path(project_path)
     if (base / "pyproject.toml").exists():
-        import toml
-
         try:
-            data = toml.loads((base / "pyproject.toml").read_text())
+            try:
+                import toml
+
+                data = toml.loads((base / "pyproject.toml").read_text())
+            except ModuleNotFoundError:
+                data = _parse_pyproject_toml_fallback(
+                    (base / "pyproject.toml").read_text()
+                )
             deps = data.get("project", {}).get("dependencies", [])
             dd = " ".join(deps).lower()
             if "django" in dd:
@@ -223,6 +228,43 @@ def _discover_templates(context_folder: str, project_type: str) -> list:
     return templates
 
 
+def _parse_pyproject_toml_fallback(text: str) -> dict:
+    """Minimal TOML parser fallback when the `toml` package is unavailable.
+
+    Extracts [project] dependencies as a list of strings (good enough for
+    dependency discovery; the real toml parser is preferred when present).
+    """
+    result: dict = {"project": {"dependencies": []}}
+    in_deps = False
+    in_project = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("["):
+            in_project = stripped in ("[project]",)
+            in_deps = False
+            continue
+        if in_project and stripped.startswith("dependencies"):
+            in_deps = True
+            rest = stripped.split("=", 1)[1].strip()
+            # single-line array: dependencies = ["a", "b"]
+            if rest.startswith("[") and rest.endswith("]"):
+                result["project"]["dependencies"] = [
+                    s.strip().strip("'\"") for s in rest[1:-1].split(",") if s.strip()
+                ]
+            continue
+        if in_deps:
+            if stripped.startswith("]"):
+                in_deps = False
+                continue
+            for item in stripped.rstrip(",").split(","):
+                item = item.strip().strip("'\"")
+                if item:
+                    result["project"]["dependencies"].append(item)
+        if in_project and stripped.startswith("name") and "=" in stripped:
+            result["project"]["name"] = stripped.split("=", 1)[1].strip().strip('"')
+    return result
+
+
 def _discover_dependencies(context_folder: str) -> dict:
     """Return known dependencies from lock/config files."""
     deps = {}
@@ -234,10 +276,15 @@ def _discover_dependencies(context_folder: str) -> dict:
             if dep.strip() and not dep.startswith("#")
         ]
     if (base / "pyproject.toml").exists():
-        import toml
-
         try:
-            data = toml.loads((base / "pyproject.toml").read_text())
+            try:
+                import toml
+
+                data = toml.loads((base / "pyproject.toml").read_text())
+            except ModuleNotFoundError:
+                data = _parse_pyproject_toml_fallback(
+                    (base / "pyproject.toml").read_text()
+                )
             deps["pyproject"] = data.get("project", {}).get("dependencies", [])
         except Exception:
             pass

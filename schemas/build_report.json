@@ -1,0 +1,30 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://eyw.dev/schemas/build_report.json",
+  "title": "build_report.json — canonical BUILD manifest (Decision 1)",
+  "description": "Single source of truth for the OpenHands BUILD manifest. Both producers (LEF's _parse_build_report() and the out-of-repo Dify 'Loop Factory Lite' Code node) MUST agree on this shape.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["status"],
+  "properties": {
+    "status": {
+      "type": "string",
+      "enum": ["pass", "fail", "partial"],
+      "description": "Overall BUILD outcome. 'partial' is also the coercion default for an unrecognised value."
+    },
+    "test_results": {
+      "type": ["string", "null"],
+      "description": "Free-text pytest / test-run summary. Normalised to '' when absent."
+    },
+    "files": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Relative paths the BUILD agent created or modified. Must not contain absolute paths or '..' traversal."
+    },
+    "errors": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Human-readable build/test errors, in order of severity. May be empty."
+    }
+  }
+}

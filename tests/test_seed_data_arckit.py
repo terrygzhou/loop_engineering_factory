@@ -19,21 +19,24 @@ def _run(artifacts):
         "cycle_id": "0",
         "trace_id": "t",
     }
-    with patch("graph.nodes.seed_data.safe_stream_writer",
-               return_value=lambda x: None), \
-         patch("graph.nodes.seed_data.AuditLog", MagicMock()):
+    with (
+        patch("graph.nodes.seed_data.safe_stream_writer", return_value=lambda x: None),
+        patch("graph.nodes.seed_data.AuditLog", MagicMock()),
+    ):
         return seed_data_node(s)
 
 
 DATA_MODEL = json.dumps(
     {
         "entities": [
-            {"entity": "Policyholder", "domain": "Customer", "classification": "Internal"},
+            {
+                "entity": "Policyholder",
+                "domain": "Customer",
+                "classification": "Internal",
+            },
             {"entity": "Claim", "domain": "Claims", "classification": "Internal"},
         ],
-        "classification": [
-            {"level": "Internal", "handling": "no PII in logs"}
-        ],
+        "classification": [{"level": "Internal", "handling": "no PII in logs"}],
     }
 )
 

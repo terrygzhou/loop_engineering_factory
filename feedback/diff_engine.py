@@ -140,7 +140,11 @@ def apply_yaml_diff(config_path: str, diffs: dict) -> bool:
         return apply_prompt_diff(section, diffs)
     for change in diffs.get("changes", []):
         skill_name = change.get("skill", "")
-        if skill_name in ("interview_me", "spec_generation", "api_and_interface_design"):
+        if skill_name in (
+            "interview_me",
+            "spec_generation",
+            "api_and_interface_design",
+        ):
             return apply_prompt_diff(skill_name, diffs)
 
     try:
@@ -266,8 +270,7 @@ def _quote_aware_template_regex(template_name: str) -> re.Pattern:
     are handled.
     """
     return re.compile(
-        r"(?P<match>" + re.escape(template_name)
-        + r"\s*=\s*\"\"\".*?\"\"\")",
+        r"(?P<match>" + re.escape(template_name) + r"\s*=\s*\"\"\".*?\"\"\")",
         re.DOTALL,
     )
 

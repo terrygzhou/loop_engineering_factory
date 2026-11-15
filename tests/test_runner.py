@@ -272,7 +272,9 @@ class TestBuildResumePayload:
         )
         assert update == {"interview_notes": "n", "discover_interview_done": True}
         resume2, update2 = build_resume_payload(
-            "DISCOVER", None, {"interview_notes": "n"},
+            "DISCOVER",
+            None,
+            {"interview_notes": "n"},
             state={"artifacts": {"discover_hil_count": 1}},
         )
         assert update2 == {"interview_notes": "n", "discover_interview_done": True}
@@ -291,7 +293,9 @@ class TestBuildResumePayload:
         assert resume == {"approved": False, "feedback": "fix it"}
 
     def test_generic_phase_dict_and_string(self):
-        resume, _ = build_resume_payload("REFLECT", None, {"approved": True, "feedback": "f"})
+        resume, _ = build_resume_payload(
+            "REFLECT", None, {"approved": True, "feedback": "f"}
+        )
         assert resume == {
             "human_approval_required": False,
             "approved": True,
@@ -307,7 +311,9 @@ class TestBuildResumePayload:
         assert resume["approved"] is True
 
     def test_generic_phase_auto_approve_default(self):
-        resume, _ = build_resume_payload("REFLECT", None, {"other": 1}, auto_approve=True)
+        resume, _ = build_resume_payload(
+            "REFLECT", None, {"other": 1}, auto_approve=True
+        )
         assert resume == {"human_approval_required": False, "approved": True}
 
     def test_generic_phase_without_approval_defaults_to_hil_flag(self):
@@ -319,7 +325,9 @@ class TestBuildResumePayload:
         # corrupt value is simply ignored — unknown/None hil_type takes
         # interview semantics unconditionally.
         resume, update = build_resume_payload(
-            "DISCOVER", None, {"interview_notes": "n"},
+            "DISCOVER",
+            None,
+            {"interview_notes": "n"},
             state={"artifacts": {"discover_hil_count": "garbage"}},
         )
         assert update == {"interview_notes": "n", "discover_interview_done": True}
@@ -331,10 +339,14 @@ class TestBuildResumePayload:
 class TestRunWorkflowLoop:
     def test_custom_stream_events_reach_sink(self):
         async def handler(pause):
-            return {"project_name": "P"} if pause.phase == "DISCOVER" else {
-                "approved": True,
-                "feedback": "ok",
-            }
+            return (
+                {"project_name": "P"}
+                if pause.phase == "DISCOVER"
+                else {
+                    "approved": True,
+                    "feedback": "ok",
+                }
+            )
 
         _, ev = _run(_interrupting_graph(), handler=handler)
         assert ev.customs, "node writer() payload must reach on_custom"
@@ -347,7 +359,9 @@ class TestRunWorkflowLoop:
         async def handler(pause):
             raise AssertionError("handler must not be called")
 
-        chunks, ev = _run(_interrupting_graph(), handler=handler, abort_check=lambda: True)
+        chunks, ev = _run(
+            _interrupting_graph(), handler=handler, abort_check=lambda: True
+        )
         assert chunks == []
         assert ev.aborts == [True]
         assert ev.completes == [] and ev.interrupts == []
@@ -401,6 +415,7 @@ class TestRunWorkflowLoop:
     def test_node_error_reraising_sink_propagates(self):
         """Bridge-style sink: on_error re-raises so the adapter's legacy
         except-Exception side effects run (run_real contract)."""
+
         async def handler(pause):
             raise AssertionError("handler must not be called")
 
@@ -425,7 +440,9 @@ class TestRunWorkflowLoop:
 
         async def handler(pause):
             if pause.phase == "DISCOVER":
-                return "[Project Name] WebApp\n[Description] demo\n[Context Folder] /data"
+                return (
+                    "[Project Name] WebApp\n[Description] demo\n[Context Folder] /data"
+                )
             return {"approved": True, "feedback": "web ok"}
 
         _, ev = _run(_interrupting_graph(), handler=handler)
@@ -439,10 +456,14 @@ class TestRunWorkflowLoop:
 
     def test_resume_value_reaches_rerun_node(self):
         async def handler(pause):
-            return {"project_name": "ReachMe"} if pause.phase == "DISCOVER" else {
-                "approved": True,
-                "feedback": "ok",
-            }
+            return (
+                {"project_name": "ReachMe"}
+                if pause.phase == "DISCOVER"
+                else {
+                    "approved": True,
+                    "feedback": "ok",
+                }
+            )
 
         _, ev = _run(_interrupting_graph(), handler=handler)
         final = ev.completes[0]

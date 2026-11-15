@@ -7,6 +7,7 @@ event loop AND the workflow id:
   recreation on first use in the running loop — fresh un-aborted state);
 - the module-level no-arg get() keeps working (default workflow id).
 """
+
 import asyncio
 import sys
 from pathlib import Path
@@ -15,7 +16,7 @@ sys_path_hack = Path(__file__).resolve().parent.parent
 if str(sys_path_hack) not in sys.path:
     sys.path.insert(0, str(sys_path_hack))
 
-from frontend.backend.abort_manager import AbortManager  # noqa: E402
+from frontend.backend.abort_manager import AbortManager
 
 
 class TestWorkflowIsolation:

@@ -21,6 +21,7 @@ from graph.nodes.verify_review import (
     _build_review_context,
     _collect_source_files,
     _parse_review_result,
+    _soln_traceability_advisory,
     _write_review_report,
 )  # noqa: F401
 from graph.nodes.verify_tooling import _find_venv_python, _run_test_infrastructure  # noqa: F401
@@ -148,6 +149,24 @@ def verify_node(state: dict) -> dict:
 
                 # ── Build review context ──
                 context = _build_review_context(files, spec_text)
+
+                # ── SOLN traceability advisory (arckit-soln-artefact-intake) ──
+                # Advisory LLM-review text only: lists requirements not fully
+                # mapped to design (per-row Status != Mapped + open items).
+                # Emitted only when arckit_solution_design is set; verify_status
+                # semantics (Decision 2) are unchanged. Byte-identical
+                # context when the key is absent.
+                soln_raw = state.get("artifacts", {}).get("arckit_solution_design")
+                if soln_raw:
+                    try:
+                        soln_design = json.loads(soln_raw)
+                    except (TypeError, ValueError):
+                        soln_design = None
+                    advisory = _soln_traceability_advisory(
+                        soln_design if isinstance(soln_design, dict) else {}
+                    )
+                    if advisory:
+                        context += advisory
 
                 # ── Invoke code-review skill ──
                 writer(
@@ -295,7 +314,9 @@ def verify_node(state: dict) -> dict:
             }
         )
         installability = check_installability(project_path)
-        installability_failure = bool(installability and not installability.get("ok", True))
+        installability_failure = bool(
+            installability and not installability.get("ok", True)
+        )
         if installability_failure:
             writer(
                 {
@@ -378,7 +399,9 @@ def verify_node(state: dict) -> dict:
             {
                 "pytest_pass": (test_results.get("pytest") or {}).get("passed", 0),
                 "pytest_fail": (test_results.get("pytest") or {}).get("failed", 0),
-                "ruff_violations": (test_results.get("ruff") or {}).get("violations", 0),
+                "ruff_violations": (test_results.get("ruff") or {}).get(
+                    "violations", 0
+                ),
                 "mypy_errors": (test_results.get("mypy") or {}).get("errors", 0),
             }
         )
@@ -387,8 +410,9 @@ def verify_node(state: dict) -> dict:
     if installability:
         update["artifacts"]["installability"] = installability
     if has_failures:
+        inst = installability or {}
         install_msg = (
-            f", installability not ok ({installability.get('reason') or installability.get('import_error')})"
+            f", installability not ok ({inst.get('reason') or inst.get('import_error')})"
             if installability_failure
             else ""
         )

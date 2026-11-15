@@ -53,8 +53,13 @@ class TestOaprDiscovery:
     def test_oapr_highest_version_wins(self, tmp_path):
         text = OAPR_DUMMY.read_text()
         _write(tmp_path, "projects/001-x/ARC-001-OAPR-v1.0.md", text)
-        _write(tmp_path, "projects/001-x/ARC-001-OAPR-v2.0.md", text.replace(
-            "# Agile Product Architecture", "# Agile Product Architecture v2"))
+        _write(
+            tmp_path,
+            "projects/001-x/ARC-001-OAPR-v2.0.md",
+            text.replace(
+                "# Agile Product Architecture", "# Agile Product Architecture v2"
+            ),
+        )
         ctx = load_arckit_artifacts(str(tmp_path), project_id="001")
         oapr = [r for r in ctx.records if r.type == "OAPR"]
         assert len(oapr) == 1
@@ -80,14 +85,16 @@ class TestOaprExtraction:
         ctx = load_arckit_artifacts(str(tree))
         parsed = next(r.parsed for r in ctx.records if r.type == "OAPR")
         assert parsed["mission"]
-        assert "platform" in parsed["mission"].lower() or "core" in parsed["mission"].lower()
+        assert (
+            "platform" in parsed["mission"].lower()
+            or "core" in parsed["mission"].lower()
+        )
         assert parsed["outcome"]  # §1.2 table rows
         assert parsed["backlog"]  # §3 table rows
         assert parsed["d_dimensions"]  # §7 rows when present; absent on dummy
 
     def test_parceltrack_mission_and_backlog(self, tmp_path):
-        _write(tmp_path, "projects/001-x/ARC-001-OAPR-v1.0.md",
-               OAPR_PARCEL.read_text())
+        _write(tmp_path, "projects/001-x/ARC-001-OAPR-v1.0.md", OAPR_PARCEL.read_text())
         ctx = load_arckit_artifacts(str(tmp_path))
         parsed = next(r.parsed for r in ctx.records if r.type == "OAPR")
         assert "ParcelTrack" in parsed["mission"]
@@ -99,8 +106,7 @@ class TestOaprExtraction:
         ]
 
     def test_parceltrack_tbd_dimensions_yield_open_questions(self, tmp_path):
-        _write(tmp_path, "projects/001-x/ARC-001-OAPR-v1.0.md",
-               OAPR_PARCEL.read_text())
+        _write(tmp_path, "projects/001-x/ARC-001-OAPR-v1.0.md", OAPR_PARCEL.read_text())
         ctx = load_arckit_artifacts(str(tmp_path))
         parsed = next(r.parsed for r in ctx.records if r.type == "OAPR")
         oq = parsed["open_questions"]
@@ -123,15 +129,13 @@ class TestDescriptionPrecedence:
 
     def test_req_wins_when_admp_absent(self, tmp_path):
         _write(tmp_path, "projects/001-x/ARC-001-REQ-v1.0.md", REQ_V1)
-        _write(tmp_path, "projects/001-x/ARC-001-OAPR-v1.0.md",
-               OAPR_PARCEL.read_text())
+        _write(tmp_path, "projects/001-x/ARC-001-OAPR-v1.0.md", OAPR_PARCEL.read_text())
         ctx = load_arckit_artifacts(str(tmp_path))
         assert "Underwriting Platform" in ctx.project_description
         assert "ParcelTrack" not in ctx.project_description
 
     def test_oapr_mission_when_only_oapr(self, tmp_path):
-        _write(tmp_path, "projects/001-x/ARC-001-OAPR-v1.0.md",
-               OAPR_PARCEL.read_text())
+        _write(tmp_path, "projects/001-x/ARC-001-OAPR-v1.0.md", OAPR_PARCEL.read_text())
         ctx = load_arckit_artifacts(str(tmp_path))
         assert "ParcelTrack" in ctx.project_description
         assert "real-time parcel visibility" in ctx.project_description
@@ -148,8 +152,7 @@ class TestDescriptionPrecedence:
 
 class TestOpenQuestionsNotes:
     def test_section_emitted_when_tbd_rows_exist(self, tmp_path):
-        _write(tmp_path, "projects/001-x/ARC-001-OAPR-v1.0.md",
-               OAPR_PARCEL.read_text())
+        _write(tmp_path, "projects/001-x/ARC-001-OAPR-v1.0.md", OAPR_PARCEL.read_text())
         ctx = load_arckit_artifacts(str(tmp_path))
         notes = synthesize_interview_notes(ctx)
         assert "Open questions (OAPR D1–D10)" in notes
@@ -189,9 +192,7 @@ class TestDiscoverOaprKeys:
         monkeypatch.setattr(
             "graph.nodes.discover._refine_idea", lambda *a, **k: "[MOCK-REFINE]"
         )
-        monkeypatch.setattr(
-            "graph.nodes.discover._build_context", lambda *a, **k: "{}"
-        )
+        monkeypatch.setattr("graph.nodes.discover._build_context", lambda *a, **k: "{}")
         monkeypatch.setattr(
             "graph.nodes.discover._generate_requirement_via_fabric",
             lambda *a, **k: "# Mock requirement\n",

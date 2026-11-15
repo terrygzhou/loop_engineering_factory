@@ -65,7 +65,7 @@ blobs too.
 ### A4. `_maybe_increment_loop` (graph/edges.py) is in-place mutation with a
 contradictory docstring
 ```python
-state.setdefault("artifacts", {})["loop_counts"] = new_counts   # in-place
+state.setdefault("artifacts", {})["loop_counts"] = new_counts  # in-place
 ```
 Docstring says "MUST be called from NODES" and "MUST REPLACE state['artifacts']
 with new dict" — it does neither. Counter logic sitting in the edges module is
@@ -206,7 +206,7 @@ some failed, UAT passed) and write `incomplete_items` into artifacts.
    (project_context, interview_notes, spec_refined, review_approved,
    arch_review_answers, improve_telemetry, discover_hil_count), `diagrams`.
    Thin reducer wrapper validates returned deltas (unknown key → warning/drop).
-5. Fix the BUILD-subgraph findings (D1–D5):
+2. Fix the BUILD-subgraph findings (D1–D5):
    - **D1**: wire `security_review` / `code_review` into `artifacts.build.*` in
      `build_output_mapping` (or delete `security_gate_node` if not wanted).
    - **D2**: in `build_output_mapping`, distinguish `uat_result in ("skip",)` from
@@ -221,15 +221,15 @@ some failed, UAT passed) and write `incomplete_items` into artifacts.
    - **D5**: compute `"partial"` in `build_output_mapping` when
      `all_completed=False` AND `uat_result == "pass"`; write
      `artifacts.build.incomplete_items` (count + ids).
-2. Off-load blobs to disk; state keeps **paths + sizes** only:
+3. Off-load blobs to disk; state keeps **paths + sizes** only:
    - `project_context` → `project_folder/build/context_scan.json`
    - mermaid source → already on disk; drop source text from state (keep png paths)
    - `spec_refined` / `interview_notes` → already written to `specs/` by DEFINE;
      state keeps path + char count.
    Add `tests/test_checkpoint_size.py` with a byte budget on the final checkpoint.
-3. Prune transient verify/build keys at SHIP→REFLECT; cap `feedback` in its reducer
+4. Prune transient verify/build keys at SHIP→REFLECT; cap `feedback` in its reducer
    (keep N most recent).
-4. Give `metrics` a merge reducer (`Annotated[CycleMetrics, _metrics_merge]`) so
+5. Give `metrics` a merge reducer (`Annotated[CycleMetrics, _metrics_merge]`) so
    nodes return only changed fields instead of whole-object `model_copy()`.
 
 ### Phase 2 — Skills: pre-distill, budgets, dedupe, audit (~1–2 days, independent)

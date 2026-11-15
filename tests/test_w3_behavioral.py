@@ -14,7 +14,6 @@ a live OpenHands server. They verify the STATE MACHINE, not LLM content.
 from __future__ import annotations
 
 import json
-import pytest
 from unittest.mock import patch, MagicMock
 
 from graph.state import CycleMetrics
@@ -49,8 +48,10 @@ def test_seed_data_pass_through():
     from graph.nodes.seed_data import seed_data_node
 
     s = _base_state("SEED_DATA", spec_refined="test spec")
-    with patch("graph.nodes.seed_data.safe_stream_writer", return_value=lambda x: None), \
-         patch("graph.nodes.seed_data.AuditLog", MagicMock()):
+    with (
+        patch("graph.nodes.seed_data.safe_stream_writer", return_value=lambda x: None),
+        patch("graph.nodes.seed_data.AuditLog", MagicMock()),
+    ):
         out = seed_data_node(s)
 
     assert out["phase"] == "SEED_DATA"
@@ -69,10 +70,12 @@ def test_ship_happy_path_no_llm():
         build_log="test build log",
         test_results="3 passed",
     )
-    with patch("graph.nodes.ship.safe_stream_writer", return_value=lambda x: None), \
-         patch("graph.nodes.ship.invoke_skill", return_value="observability added"), \
-         patch("graph.nodes.ship.build_skill_registry", return_value=MagicMock()), \
-         patch("graph.nodes.ship.os", MagicMock()):
+    with (
+        patch("graph.nodes.ship.safe_stream_writer", return_value=lambda x: None),
+        patch("graph.nodes.ship.invoke_skill", return_value="observability added"),
+        patch("graph.nodes.ship.build_skill_registry", return_value=MagicMock()),
+        patch("graph.nodes.ship.os", MagicMock()),
+    ):
         out = ship_node(s)
 
     assert out["phase"] == "SHIP"
@@ -86,7 +89,8 @@ def test_reflect_terminal_no_llm():
     """REFLECT with LLM=None must set phase=REFLECT and next_phase=END."""
     from graph.nodes.reflect import reflect_node
     from config.loader import config as _cfg
-    import tempfile, os
+    import tempfile
+    import os
 
     s = _base_state(
         "REFLECT",
@@ -103,17 +107,25 @@ def test_reflect_terminal_no_llm():
         mock_aggregator = MagicMock()
         mock_aggregator.get_historical_patterns.return_value = []
         # generate_config_diffs returns a dict with "changes" key
-        with patch("graph.nodes.reflect.safe_stream_writer", return_value=lambda x: None), \
-             patch("graph.nodes.reflect.get_llm", return_value=None), \
-             patch("graph.nodes.reflect.invoke_skill", return_value=None), \
-             patch("graph.nodes.reflect.build_skill_registry", return_value=MagicMock()), \
-             patch("graph.nodes.reflect.FeedbackAggregator", return_value=mock_aggregator), \
-             patch("graph.nodes.reflect.generate_config_diffs",
-                   return_value={"changes": [], "summary": "no changes"}), \
-             patch("graph.nodes.reflect.dry_run_validation", return_value=True), \
-             patch("graph.nodes.reflect.get_chroma_client", return_value=None), \
-             patch.object(_cfg.paths, "guardrails_path", guardrails_file), \
-             patch.object(_cfg.paths, "storage_dir", tempfile.mkdtemp()):
+        with (
+            patch(
+                "graph.nodes.reflect.safe_stream_writer", return_value=lambda x: None
+            ),
+            patch("graph.nodes.reflect.get_llm", return_value=None),
+            patch("graph.nodes.reflect.invoke_skill", return_value=None),
+            patch("graph.nodes.reflect.build_skill_registry", return_value=MagicMock()),
+            patch(
+                "graph.nodes.reflect.FeedbackAggregator", return_value=mock_aggregator
+            ),
+            patch(
+                "graph.nodes.reflect.generate_config_diffs",
+                return_value={"changes": [], "summary": "no changes"},
+            ),
+            patch("graph.nodes.reflect.dry_run_validation", return_value=True),
+            patch("graph.nodes.reflect.get_chroma_client", return_value=None),
+            patch.object(_cfg.paths, "guardrails_path", guardrails_file),
+            patch.object(_cfg.paths, "storage_dir", tempfile.mkdtemp()),
+        ):
             out = reflect_node(s)
 
         assert out["phase"] == "REFLECT"
@@ -182,8 +194,11 @@ def test_verify_pass_writes_verify_status(tmp_path, monkeypatch):
     monkeypatch.setattr(_cfg.workflow, "skill_registry_path", local_skills)
 
     # LLM returns a valid review (no critical findings)
-    monkeypatch.setattr(verify_mod, "invoke_skill",
-                        lambda *a, **k: "## Verdict: approve\nNo critical issues found.")
+    monkeypatch.setattr(
+        verify_mod,
+        "invoke_skill",
+        lambda *a, **k: "## Verdict: approve\nNo critical issues found.",
+    )
 
     out = verify_mod.verify_node(s)
 
@@ -205,13 +220,21 @@ def test_discover_auto_approve_no_llm():
         interview_notes="test interview notes",
         project_context="test context",
     )
-    with patch("graph.nodes.discover.safe_stream_writer", return_value=lambda x: None), \
-         patch("graph.nodes.discover.invoke_skill", return_value="# Discovery\nProject: test"), \
-         patch("graph.nodes.discover.build_skill_registry", return_value={
-             "fabric-prompts": {"content": "skill"},
-             "coding-principles": {"content": "principles"},
-         }), \
-         patch("graph.nodes.discover.AuditLog", MagicMock()):
+    with (
+        patch("graph.nodes.discover.safe_stream_writer", return_value=lambda x: None),
+        patch(
+            "graph.nodes.discover.invoke_skill",
+            return_value="# Discovery\nProject: test",
+        ),
+        patch(
+            "graph.nodes.discover.build_skill_registry",
+            return_value={
+                "fabric-prompts": {"content": "skill"},
+                "coding-principles": {"content": "principles"},
+            },
+        ),
+        patch("graph.nodes.discover.AuditLog", MagicMock()),
+    ):
         loop = asyncio.new_event_loop()
         try:
             out = loop.run_until_complete(discover_node(s))

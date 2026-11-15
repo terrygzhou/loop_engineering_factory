@@ -7,7 +7,7 @@
 - **A1 — ~half the schema is dead.** `WorkflowState` declares 41
   top-level keys; an AST audit of the active node set
   (discover/define/plan/review/openhands_build/seed_data/verify/ship/reflect
-  + runner) shows only ~15 keys are ever returned by a node. Dead
+  - runner) shows only ~15 keys are ever returned by a node. Dead
   candidates: `tasks`, `tasks_text`, `backlog`, `solution_md`, `plan`,
   `status`, `retry_count`, `spec_text`, `spec_refined`,
   `project_context`, `interview_notes`, `diagrams`, `diagram_pngs`,

@@ -123,12 +123,19 @@ def check_installability(
     pkg_dir, layout = _find_package_dir(project_path)
     declared = _declared_package_name(project_path)
     if pkg_dir is None and not declared:
-        result.update(ok=True, skipped=True, layout="", reason="skipped: no declared package layout found")
+        result.update(
+            ok=True,
+            skipped=True,
+            layout="",
+            reason="skipped: no declared package layout found",
+        )
         result["elapsed_s"] = time.time() - t0
         return result
 
     if pkg_dir is None:
-        result["reason"] = "no package layout found (need src/<pkg>/ or <pkg>/__init__.py)"
+        result["reason"] = (
+            "no package layout found (need src/<pkg>/ or <pkg>/__init__.py)"
+        )
         result["elapsed_s"] = time.time() - t0
         return result
 

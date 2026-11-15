@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # must first be imported inside that patched context or every later
 # out-of-graph call would hit the real langgraph binding.
 
-from tests.test_arckit_loader import build_tree_a  # noqa: E402
+from tests.test_arckit_loader import build_tree_a
 
 
 def _run(tmp_path, state):
@@ -154,6 +154,7 @@ class TestDiscoverArcKit:
 
 # ── Explicit artefact list input (option 1+2) ─────────────────────────────────
 
+
 class TestDiscoverArcKitArtifactList:
     """Explicit artefact list: `arckit_artifacts` state key + HIL setup field.
 
@@ -165,7 +166,6 @@ class TestDiscoverArcKitArtifactList:
 
     @pytest.fixture
     def mock_llm(self, monkeypatch):
-        import graph.nodes.discover  # ensure the module exists before patching
 
         def fake(*args, **kwargs):
             return "[MOCK-LLM]"
@@ -293,9 +293,7 @@ class TestDiscoverBuildContextKeys:
         monkeypatch.setattr(
             "graph.nodes.discover._refine_idea", lambda *a, **k: "[MOCK-REFINE]"
         )
-        monkeypatch.setattr(
-            "graph.nodes.discover._build_context", lambda *a, **k: "{}"
-        )
+        monkeypatch.setattr("graph.nodes.discover._build_context", lambda *a, **k: "{}")
         monkeypatch.setattr(
             "graph.nodes.discover._generate_requirement_via_fabric",
             lambda *a, **k: "# Mock requirement\n",

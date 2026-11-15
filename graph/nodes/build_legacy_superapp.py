@@ -10,7 +10,7 @@ import json
 import subprocess
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .build_legacy_nodes import BuildSubState
@@ -44,7 +44,7 @@ def _run_superApp_agent(
         except Exception:
             return {"status": "not_found"}
 
-    writer = state.get("_writer") or (
+    writer: Any = state.get("_writer") or (
         lambda _d: None
     )  # use caller's writer if available
 
@@ -146,7 +146,7 @@ def _run_superApp_scripted(
     Returns list of test result dicts from test-cases.json.
     Falls back to LLM UAT if no test-cases.json exists.
     """
-    writer = state.get("_writer") or (lambda _d: None)
+    writer: Any = state.get("_writer") or (lambda _d: None)
 
     cases_file = Path(state["project_path"]) / "build" / "test-cases.json"
     if not cases_file.exists():
@@ -244,8 +244,8 @@ def _generate_uat_cases(state: "BuildSubState") -> list[dict]:
     task = (
         "Generate a UAT test plan from the following spec and tasks.\n"
         "Output ONLY valid JSON — a list of test case objects.\n"
-        "Each test case: {\"name\": str, \"type\": \"endpoint\"|\"api\", "
-        "\"path\": str, \"method\": str, \"expected\": {\"status_code\": int}}\n"
+        'Each test case: {"name": str, "type": "endpoint"|"api", '
+        '"path": str, "method": str, "expected": {"status_code": int}}\n'
         f"\n=== SPEC ===\n{spec[:2000]}\n\n=== TASKS ===\n{tasks[:2000]}"
     )
 
@@ -259,7 +259,7 @@ def _generate_uat_cases(state: "BuildSubState") -> list[dict]:
         )
 
     try:
-        result = _invoke(task, llm=None)
+        result = _invoke(task, llm=None)  # type: ignore[call-arg]
         if result:
             data = json.loads(result)
             if isinstance(data, list):
@@ -298,9 +298,7 @@ def _run_command_safe(cmd: str, timeout: int = 60) -> tuple[int, str, str]:
         return 1, "", str(e)
 
 
-def _run_llm_uat_fallback(
-    state: "BuildSubState", base_url: str
-) -> tuple[str, float]:
+def _run_llm_uat_fallback(state: "BuildSubState", base_url: str) -> tuple[str, float]:
     """LLM-based UAT fallback: ask LLM to validate the running app.
 
     Returns (result_text, pass_rate).

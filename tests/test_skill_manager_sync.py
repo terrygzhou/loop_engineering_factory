@@ -26,7 +26,9 @@ def skills_dir(tmp_path, monkeypatch):
     d = tmp_path / "skills"
     d.mkdir()
     monkeypatch.setattr(config.workflow, "skill_registry_path", str(d))
-    monkeypatch.setattr(config.Skills, "skill_sources_path", str(tmp_path / "skill_sources.yaml"))
+    monkeypatch.setattr(
+        config.Skills, "skill_sources_path", str(tmp_path / "skill_sources.yaml")
+    )
     return d
 
 
@@ -81,7 +83,9 @@ def test_update_skill_ref_override(skills_dir, monkeypatch):
 def test_update_skill_source_not_in_config_raises(skills_dir, monkeypatch):
     (Path(skills_dir).parent / "skill_sources.yaml").write_text(SOURCES_YAML)
     monkeypatch.setattr(skill_manager, "_git_clone_or_pull", lambda *a: None)
-    with pytest.raises(skill_manager.SkillUpdateError, match="No source provides skill"):
+    with pytest.raises(
+        skill_manager.SkillUpdateError, match="No source provides skill"
+    ):
         skill_manager.update_skill("alpha", source="nope")
 
 
@@ -89,19 +93,25 @@ def test_update_skill_skill_not_listed_in_source_raises(skills_dir, monkeypatch)
     (Path(skills_dir).parent / "skill_sources.yaml").write_text(SOURCES_YAML)
     monkeypatch.setattr(skill_manager, "_git_clone_or_pull", lambda *a: None)
     # 'gamma' is not in agent-skills' skills list -> no source provides it.
-    with pytest.raises(skill_manager.SkillUpdateError, match="No source provides skill 'gamma'"):
+    with pytest.raises(
+        skill_manager.SkillUpdateError, match="No source provides skill 'gamma'"
+    ):
         skill_manager.update_skill("gamma", source="agent-skills")
 
 
 def test_update_skill_empty_sources_file_raises(skills_dir, monkeypatch):
     (Path(skills_dir).parent / "skill_sources.yaml").write_text("sources: []\n")
-    with pytest.raises(skill_manager.SkillUpdateError, match="No skill sources configured"):
+    with pytest.raises(
+        skill_manager.SkillUpdateError, match="No skill sources configured"
+    ):
         skill_manager.update_skill("alpha")
 
 
 def test_update_skill_absent_sources_file_raises(skills_dir, monkeypatch):
     # Fixture points at a skill_sources.yaml that was never written.
-    with pytest.raises(skill_manager.SkillUpdateError, match="No skill sources configured"):
+    with pytest.raises(
+        skill_manager.SkillUpdateError, match="No skill sources configured"
+    ):
         skill_manager.update_skill("alpha")
 
 
@@ -119,8 +129,10 @@ def test_git_clone_failure_raises_skill_update_error(skills_dir, monkeypatch, tm
         return real_run(cmd, *a, **k)
 
     monkeypatch.setattr(subprocess, "run", broken_run)
-    for repo, ref in (("https://github.com/addyosmani/agent-skills.git", "main"),
-                      ("https://github.com/addyosmani/agent-skills.git", "v1.4.0")):
+    for repo, ref in (
+        ("https://github.com/addyosmani/agent-skills.git", "main"),
+        ("https://github.com/addyosmani/agent-skills.git", "v1.4.0"),
+    ):
         with pytest.raises(skill_manager.SkillUpdateError, match="git clone failed"):
             skill_manager._git_clone_or_pull(repo, ref, dest)
 
@@ -129,8 +141,11 @@ def test_git_clone_or_pull_missing_git_raises(skills_dir, monkeypatch, tmp_path)
     """_git_clone_or_pull: git binary absent (FileNotFoundError) -> SkillUpdateError."""
     import subprocess
 
-    monkeypatch.setattr(subprocess, "run",
-                        lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError("git")))
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError("git")),
+    )
     with pytest.raises(skill_manager.SkillUpdateError, match="git clone failed"):
         skill_manager._git_clone_or_pull(
             "https://github.com/addyosmani/agent-skills.git", "main", tmp_path / "cache"
@@ -167,6 +182,7 @@ def test_sync_null_skills_lists_cloned_repo_skills(skills_dir, monkeypatch):
         "    ref: main\n"
         "    skills: null\n"
     )
+
     # Simulate a clone that yields two skill dirs under dest/skills/.
     def fake_git(repo, ref, dest):
         for skill in ("alpha", "beta"):

@@ -3,9 +3,9 @@ services:
   loop:
     build: .
     ports:
-      - "4080:80" # nginx — static frontend
-      - "48011:8011" # uvicorn — FastAPI backend
-      - "48081:8081" # health server — external health checks
+      - "127.0.0.1:4080:80" # nginx — static frontend
+      - "127.0.0.1:48011:8011" # uvicorn — FastAPI backend
+      - "127.0.0.1:48081:8081" # health server — external health checks
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
@@ -146,7 +146,7 @@ services:
     # host-side tooling / manual debugging also reach :43005).
     command: ["--host", "0.0.0.0", "--port", "8000"]
     ports:
-      - "43005:8000"
+      - "127.0.0.1:43005:8000"
     volumes:
       - ~/.openhands:/.openhands
       # Docker socket removed — OpenHands sandbox uses its own network isolation
@@ -196,7 +196,7 @@ services:
     container_name: openhands-canvas
     restart: "unless-stopped"
     ports:
-      - "43006:8000"   # unified ingress: /canvas (UI), /api, /api/automation, /vscode
+      - "127.0.0.1:43006:8000" # unified ingress: /canvas (UI), /api, /api/automation, /vscode
     volumes:
       # Canvas's own agent-server persists here (separate from openhands-server's ~/.openhands).
       # The agent-canvas image declares /home/openhands/.openhands as a volume, so the bind
@@ -267,6 +267,59 @@ services:
     networks:
       - loop_factory_default
       - grafana-stack_observability
+
+  # ── LEF MCP server (EYW-494 Option D) ───────────────────────────
+  # FastMCP (lef_run / lef_resume) over graph.runner, internal-only and
+  # API-key-gated (LEF_MCP_API_KEY, fail-closed). Shares the build_data
+  # volume with `loop` so MCP-driven runs use the same durable
+  # checkpoints.db (CHECKPOINT_DB env). Dify's `lef-mcp` provider
+  # points at http://lef-mcp:8003/mcp with Bearer $LEF_MCP_API_KEY.
+  lef-mcp:
+    build: .
+    command: python3 -m service.mcp.server --host 0.0.0.0 --port 8003
+    ports:
+      - "8003:8003" # host reachability for the Dify console stack (same host);
+        # Dify's MCP client connects server-side from its own container,
+        # which reaches this via the host's docker bridge IP (172.17.0.1)
+    environment:
+      - LEF_MCP_API_KEY=${LEF_MCP_API_KEY}
+      - CHECKPOINT_DB=/app/build/checkpoints.db
+      - PYTHONPATH=/app
+      - LOG_LEVEL=info
+    volumes:
+      - build_data:/app/build
+    depends_on:
+      - loop
+    restart: unless-stopped
+    networks:
+      - loop_factory_network
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 2G
+    # lef-mcp drives multi-node LLM phases (PLAN = ~6 sequential LLM calls
+    # incl. 4 parallel diagram generations, each holding model responses +
+    # mermaid HTML/PNG artifacts in-process). 512M was insufficient under
+    # concurrent diagram generation and killed the run mid-PLAN
+    # (EYW-559 probe: container restart at 22:01:49Z). Raise to 2G.
+    healthcheck:
+      # EYW-559: probe with an `initialize` handshake (200 + SSE body
+      # carries serverInfo) — the transport requires a session handshake
+      # before any request/notification is accepted (400 "Missing session
+      # ID" otherwise), and a successful initialize is enough to prove the
+      # endpoint is up.
+      test:
+        [
+          "CMD",
+          "python3",
+          "-c",
+          "import json, urllib.request; req = urllib.request.Request('http://localhost:8003/mcp', data=json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-03-26', 'capabilities': {}, 'clientInfo': {'name': 'healthcheck', 'version': '0'}}}).encode(), headers={'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'}); out = urllib.request.urlopen(req, timeout=5).read(); assert b'serverInfo' in out, out[:200]",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
 
 # Compose project name — promtail filters on "loop_factory-loop-1", so the
 # project MUST be named loop_factory for the loop container's logs to reach
