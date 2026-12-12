@@ -1,6 +1,10 @@
 # .trivyignore — accepted-risk exceptions for the Trivy security gate (EYWA-211).
-#
-# One entry per accepted risk:
-#   <CVE-ID>    # <package>@<version> — reason — accepted YYYY-MM-DD — owner
-#
+# Format: one bare ID/pattern per line; comments on their own lines (#...).
 # Review monthly (Pillar 4 BAU ops). Remove entries once the fix has shipped.
+
+# Accepted risks:
+DS-0002
+# Dockerfile: runs as root; non-root migration changes container behavior
+# for the orchestrator + Playwright runtime — needs a reviewed change.
+# accepted 2026-12-12 — owner: Chief Engineer (EYWA-211), pending
+# loop_engineering_factory owner review.
