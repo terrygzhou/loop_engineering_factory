@@ -8,7 +8,7 @@ from typing import Any
 
 from config.bounds_loader import bounds
 
-# ── Check-command hardening (P1 security fix) ─────────────────────
+# ── Check-command hardening (P1 security fix; R2 narrowing) ────────
 # Checks are LLM/spec-derived. Running them through shell=True is an
 # RCE surface: an LLM (or a prompt-injected spec) can emit commands
 # like "rm -rf / && echo ok" or "cat ~/.ssh/id_rsa". Defense:
@@ -17,12 +17,54 @@ from config.bounds_loader import bounds
 #     turn a check into arbitrary command execution.
 #  2. Reject any check containing shell metacharacters (| & ; $( ` < >)
 #     so compound/injected commands and redirections never reach a
-#     shell. Note: the allowlist alone does not prevent a spec from
-#     invoking an allowlisted binary with a payload argument (e.g.
-#     "curl" fetching a URL is allowed); the meta-char filter and the
-#     binary allowlist together bound what reaches subprocess.
+#     shell.
+# The acceptance-check allowlist is config-driven (R2):
+# ``bounds.verify.acceptance_allowed_binaries`` (config/bounds.yaml)
+# is read at validation time, with the narrowed set below as the
+# built-in fallback when the key is absent. Network/container/VCS/
+# interpreter binaries (curl, docker, git, python, ...) are excluded
+# from the default so an allowlisted binary with payload args (e.g.
+# curl to an external URL) is not an exfil/orchestration surface.
 # A rejected check is recorded as a failure (passed=False) — it is
 # never executed.
+
+# Narrowed default acceptance-check allowlist (R2): identical to the
+# ``verify.acceptance_allowed_binaries`` default in config/bounds.yaml;
+# used only when the config key is absent.
+_DEFAULT_ACCEPTANCE_BINARIES = frozenset(
+    {
+        # language / build tooling
+        "pytest",
+        "make",
+        "npm",
+        "npx",
+        "cargo",
+        "go",
+        # POSIX utilities (no shells: a shell argv would re-open the
+        # arbitrary-execution surface the allowlist is meant to close)
+        "true",
+        "false",
+        "echo",
+        "test",
+        "printf",
+        "sleep",
+        "which",
+        "uname",
+        "env",
+        # inspection
+        "ls",
+        "cat",
+        "grep",
+        "diff",
+        "cmp",
+        "jq",
+    }
+)
+
+# Legacy wide set kept importable for graph/nodes/build_helpers.py
+# (validate_build_command shares this grammar with the BUILD subgraph).
+# The VERIFY acceptance path does NOT use it — it reads the
+# config-driven, narrowed allowlist via _acceptance_binaries().
 _ALLOWED_CHECK_BINARIES = frozenset(
     {
         # language / build tooling
@@ -76,6 +118,19 @@ _ALLOWED_CHECK_BINARIES = frozenset(
 _SHELL_META_RE = re.compile(r"[|&;`$()<>]|\n|\r")
 
 
+def _acceptance_binaries() -> frozenset:
+    """Resolve the acceptance-check allowlist at validation time (R2).
+
+    Reads ``bounds.verify.acceptance_allowed_binaries`` on every call so
+    config changes apply; falls back to the narrowed built-in set when
+    the key is absent or empty.
+    """
+    configured = getattr(bounds.verify, "acceptance_allowed_binaries", None)
+    if configured:
+        return frozenset(configured)
+    return _DEFAULT_ACCEPTANCE_BINARIES
+
+
 def _validate_check_command(check: str) -> tuple[list[str] | None, str]:
     """Validate a check command against the allowlist.
 
@@ -91,7 +146,7 @@ def _validate_check_command(check: str) -> tuple[list[str] | None, str]:
     if not argv:
         return None, "rejected: empty check"
     base = argv[0].rsplit("/", 1)[-1]
-    if base not in _ALLOWED_CHECK_BINARIES:
+    if base not in _acceptance_binaries():
         return None, f"rejected: binary '{base}' not in allowlist"
     return argv, ""
 
@@ -102,8 +157,10 @@ def _run_acceptance_tests(tests: list[dict], project_path: str, writer) -> dict:
     Each check runs via ``subprocess`` (argv form, no shell,
     cwd=project_path) with the per-test timeout from ``config/bounds.yaml``
     (``bounds.verify.acceptance_timeout_s``). Checks are validated
-    against a binary allowlist; shell metacharacters and unknown
-    binaries are rejected and recorded as failures (never executed).
+    against the config-driven binary allowlist
+    (``bounds.verify.acceptance_allowed_binaries``, R2); shell
+    metacharacters and unknown binaries are rejected and recorded as
+    failures (never executed).
     Returns a dict keyed by test id: ``{id, check, expect, passed,
     output, timed_out}`` where ``passed`` is ``returncode == 0`` and a
     timed-out check is ``passed=False, timed_out=True``.

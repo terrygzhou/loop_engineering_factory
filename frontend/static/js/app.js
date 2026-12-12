@@ -10,6 +10,46 @@ const CONFIG = {
   pollingInterval: 5000,
 };
 
+// ─── API Token (opt-in bearer auth) ───────────────────────────────
+// When the backend has LOOP_API_TOKEN set, every /api/* request must send
+// `Authorization: Bearer <token>` and the WS handshake must carry the token.
+// Token source: localStorage "loop_api_token", falling back to a ?token= URL
+// query param (persisted to localStorage on first use). The WS token rides as
+// a ?token= query param because browsers cannot set headers on a WebSocket
+// handshake. The token value is never logged.
+function getApiToken() {
+  let token = '';
+  try {
+    token = localStorage.getItem('loop_api_token') || '';
+  } catch (e) {
+    // localStorage unavailable (private browsing etc.) — fall through to URL
+  }
+  if (!token) {
+    const fromUrl = new URLSearchParams(location.search).get('token') || '';
+    if (fromUrl) {
+      try {
+        localStorage.setItem('loop_api_token', fromUrl);
+      } catch (e) {
+        // non-fatal: token still works from the URL for this session
+      }
+      token = fromUrl;
+    }
+  }
+  return token;
+}
+
+function authHeaders(extra = {}) {
+  const token = getApiToken();
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : { ...extra };
+}
+
+function wsUrlWithToken() {
+  const token = getApiToken();
+  if (!token) return CONFIG.wsUrl;
+  const sep = CONFIG.wsUrl.includes('?') ? '&' : '?';
+  return `${CONFIG.wsUrl}${sep}token=${encodeURIComponent(token)}`;
+}
+
 // ─── State ──────────────────────────────────────────────
 const state = {
   workflow: { status: 'idle', cycle: 0, phase: '', waitingFor: null, projectName: '' },
@@ -74,7 +114,7 @@ function connectWebSocket() {
   }
 
   try {
-    state.ws = new WebSocket(CONFIG.wsUrl);
+    state.ws = new WebSocket(wsUrlWithToken());
 
     state.ws.onopen = () => {
       console.log('[WS] Connected');
@@ -118,7 +158,7 @@ function attemptReconnect() {
 // ─── REST API ──────────────────────────────────────────────────────
 async function fetchStatus() {
   try {
-    const res = await fetch(`${CONFIG.apiBase}/status`);
+    const res = await fetch(`${CONFIG.apiBase}/status`, { headers: authHeaders() });
     const data = await res.json();
     updateState(data);
     renderAll();
@@ -129,7 +169,7 @@ async function fetchStatus() {
 
 async function fetchMetrics() {
   try {
-    const res = await fetch(`${CONFIG.apiBase}/metrics`);
+    const res = await fetch(`${CONFIG.apiBase}/metrics`, { headers: authHeaders() });
     const data = await res.json();
     state.metrics = data.current || {};
     state.thresholds = data.thresholds || {};
@@ -145,7 +185,7 @@ async function startWorkflow() {
   try {
     const res = await fetch(`${CONFIG.apiBase}/start`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ project_name: projectName, spec }),
     });
     const data = await res.json();
@@ -158,7 +198,10 @@ async function startWorkflow() {
 
 async function abortWorkflow() {
   try {
-    const res = await fetch(`${CONFIG.apiBase}/abort`, { method: 'POST' });
+    const res = await fetch(`${CONFIG.apiBase}/abort`, {
+      method: 'POST',
+      headers: authHeaders(),
+    });
     const data = await res.json();
     console.log('[API] Workflow aborted:', data);
     state.workflow.status = 'idle';
@@ -173,7 +216,7 @@ async function submitInput(phase, inputType, value) {
   try {
     const res = await fetch(`${CONFIG.apiBase}/input`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ phase, input_type: inputType, value }),
     });
     const data = await res.json();
@@ -1138,7 +1181,7 @@ function setupEventListeners() {
     try {
       const res = await fetch(`${CONFIG.apiBase}/start`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ project_name: projectName, spec: spec, context_folder: contextFolder }),
       });
       const data = await res.json();

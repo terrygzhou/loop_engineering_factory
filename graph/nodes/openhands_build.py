@@ -50,7 +50,83 @@ from graph.nodes.openhands_merge import (  # noqa: F401
 logger = logging.getLogger(__name__)
 
 
-def _delegate_to_openhands(state: dict, oh_cfg) -> dict:
+# ── R3: config-gated local fallback ─────────────────────────────────
+# The gateway-failure fallback runs the local BUILD subgraph, which
+# executes allowlisted build commands (pip/npm/docker/...) inside the
+# orchestrator container. workflow.allow_local_build_fallback (default
+# True) makes that an explicit, auditable opt-in: when false, every
+# gateway-failure fallback halts BUILD with a typed error (error +
+# next_phase=None — the existing BUILD halt pattern) instead of running
+# local commands. The explicit build_mode="subgraph" HIL choice in the
+# wrapper is NOT gated: it is a deliberate human selection, not an
+# automatic fallback.
+
+
+def _local_fallback_allowed() -> bool:
+    """R3 gate — True unless config sets allow_local_build_fallback=false.
+
+    The getattr default keeps current behavior for deployments whose
+    config/loader never declares the key.
+    """
+    return bool(getattr(config.workflow, "allow_local_build_fallback", True))
+
+
+def _local_fallback_or_halt(
+    state: dict, audit: AuditLog | None, reason: str
+) -> dict:
+    """Single gate for every gateway-failure fallback to the local subgraph.
+
+    Allowed (default): warn prominently that local build commands are about
+    to execute, run ``_run_local_subgraph``, and audit-log the fallback
+    route. Disabled: record a typed halt update (``error`` +
+    ``next_phase=None`` so edges.route_phase routes the cycle to ERROR) and
+    audit-log that the fallback was disabled by config — no local commands
+    run.
+    """
+    if not _local_fallback_allowed():
+        message = (
+            "OpenHands gateway unavailable and the local BUILD fallback is "
+            "disabled by config (workflow.allow_local_build_fallback=false) "
+            f"— refusing to execute build commands locally. Cause: {reason}"
+        )
+        logger.error("  -> [OPENHANDS] %s", message)
+        if audit is not None:
+            audit.log_node_output(
+                "BUILD",
+                {
+                    "route": "local-subgraph-fallback-disabled",
+                    "status": "fail",
+                    "error": message,
+                },
+            )
+        return {
+            "phase": "BUILD",
+            "error": message,
+            "next_phase": None,
+            "artifacts": {
+                "build_status": "fail",
+                "build_errors": [
+                    "local BUILD fallback disabled by config "
+                    "(workflow.allow_local_build_fallback=false)"
+                ],
+            },
+        }
+    logger.warning(
+        "  -> [OPENHANDS] WARNING: local BUILD fallback is executing build "
+        "commands locally (workflow.allow_local_build_fallback=true)"
+    )
+    result = _run_local_subgraph(state)
+    if audit is not None:
+        status = (result.get("artifacts") or {}).get("build_status", "")
+        audit.log_node_output(
+            "BUILD", {"route": "local-subgraph-fallback", "status": status or "pass"}
+        )
+    return result
+
+
+def _delegate_to_openhands(
+    state: dict, oh_cfg, audit: AuditLog | None = None
+) -> dict:
     """
     Delegate BUILD to OpenHands agent-server v1.30.0.
 
@@ -70,7 +146,9 @@ def _delegate_to_openhands(state: dict, oh_cfg) -> dict:
         conv_id = _create_conversation(client, prompt, project_path, secret_key)
         if not conv_id:
             logger.error("  -> [OPENHANDS] Failed to create conversation -- fallback")
-            return _run_local_subgraph(state)
+            return _local_fallback_or_halt(
+                state, audit, "failed to create conversation"
+            )
 
         logger.info("  -> [OPENHANDS] Conversation %s created", conv_id)
 
@@ -83,7 +161,9 @@ def _delegate_to_openhands(state: dict, oh_cfg) -> dict:
             logger.warning(
                 "  -> [OPENHANDS] Conversation %s returned empty or timed out", conv_id
             )
-            return _run_local_subgraph(state)
+            return _local_fallback_or_halt(
+                state, audit, f"conversation {conv_id} returned empty or timed out"
+            )
 
     # -- Parse results (Decision 1) --
     # The build_report.json manifest is the source of truth (Decision 1).
@@ -167,17 +247,21 @@ def openhands_build_wrapper(state: dict) -> dict:
             "  -> [OPENHANDS] Health check failed: %s -- fallback",
             e,
         )
-        return _finish(_run_local_subgraph(state), "local-subgraph-fallback")
+        return _local_fallback_or_halt(
+            state, audit, f"health check failed: {e}"
+        )
 
     # -- Delegate to OpenHands --
     try:
-        return _finish(_delegate_to_openhands(state, oh_cfg), "openhands")
+        return _finish(_delegate_to_openhands(state, oh_cfg, audit), "openhands")
     except (httpx.ConnectError, httpx.ConnectTimeout) as e:
         logger.warning(
             "  -> [OPENHANDS] Connection failed: %s -- fallback",
             e,
         )
-        return _finish(_run_local_subgraph(state), "local-subgraph-fallback")
+        return _local_fallback_or_halt(
+            state, audit, f"connection failed: {e}"
+        )
     except httpx.HTTPStatusError as e:
         # UAT finding: a 5xx (e.g. OpenHands event_service PermissionError)
         # used to fall through to "raise" because only 4xx/5xx were listed.
@@ -189,7 +273,9 @@ def openhands_build_wrapper(state: dict) -> dict:
             "  -> [OPENHANDS] Server error %d -- fallback",
             e.response.status_code,
         )
-        return _finish(_run_local_subgraph(state), "local-subgraph-fallback")
+        return _local_fallback_or_halt(
+            state, audit, f"gateway server error {e.response.status_code}"
+        )
     except BuildReportMissingError as e:
         audit.log_node_output(
             "BUILD", {"route": "openhands", "status": "fail", "error": str(e)}

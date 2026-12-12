@@ -276,6 +276,16 @@ class Config:
         skill_registry_path: str = _resolve(
             "SKILLS_DIR", _config, "workflow.skill_registry_path", "~/.hermes/skills"
         )
+        # R3: gate the gateway-unreachable local BUILD fallback (which runs
+        # allowlisted build commands inside the orchestrator). Default True
+        # keeps current behavior when the key is absent; false disables
+        # local command execution on gateway failure.
+        allow_local_build_fallback: bool = _resolve(
+            "ALLOW_LOCAL_BUILD_FALLBACK",
+            _config,
+            "workflow.allow_local_build_fallback",
+            "true",
+        ).lower() in ("true", "1", "yes")
 
     class Skills:
         skill_sources_path: str = _resolve(

@@ -7,6 +7,7 @@ graph.nodes.build_subgraph_legacy so test monkeypatch targets keep working.
 """
 
 import json
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -178,24 +179,32 @@ def _run_superApp_scripted(
             path = case.get("path", "/")
             method = case.get("method", "GET")
 
-            rc, out, err = _run_command_safe(
-                f"curl -s -w '%{{http_code}}' -o /dev/null {method} {base_url}{path}",
-                timeout=30,
-            )
-            http_code = out.strip()
-            expected_code = expected.get("status_code", 200)
-            ok = http_code == str(expected_code)
-            detail = f"HTTP {http_code}"
+            if not _is_safe_uat_target(method, path):
+                ok = False
+                detail = "rejected: unsafe UAT case (method/path)"
+            else:
+                rc, out, err = _run_command_safe(
+                    f"curl -s -w '%{{http_code}}' -o /dev/null {method} {base_url}{path}",
+                    timeout=30,
+                )
+                http_code = out.strip()
+                expected_code = expected.get("status_code", 200)
+                ok = http_code == str(expected_code)
+                detail = f"HTTP {http_code}"
 
         elif case_type == "api":
             path = case.get("path", "/")
             method = case.get("method", "GET")
 
-            rc, out, err = _run_command_safe(
-                f"curl -s -X {method} {base_url}{path}", timeout=30
-            )
-            ok = len(out) > 0
-            detail = f"Response: {out[:100]}"
+            if not _is_safe_uat_target(method, path):
+                ok = False
+                detail = "rejected: unsafe UAT case (method/path)"
+            else:
+                rc, out, err = _run_command_safe(
+                    f"curl -s -X {method} {base_url}{path}", timeout=30
+                )
+                ok = len(out) > 0
+                detail = f"Response: {out[:100]}"
 
         else:
             ok = False
@@ -279,6 +288,25 @@ def _generate_uat_cases(state: "BuildSubState") -> list[dict]:
             "expected": {"status_code": 200},
         }
     ]
+
+
+# ── UAT case target validation (LLM-output hardening) ────────────
+# test-cases.json is LLM-generated (or written by the build agent) and
+# its method/path fields are interpolated into a shell curl command —
+# validate both before interpolation so a crafted case can never inject
+# shell syntax.
+_HTTP_METHODS = frozenset({"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"})
+_SAFE_URL_PATH_RE = re.compile(r"/[A-Za-z0-9._~/-]*")
+
+
+def _is_safe_uat_target(method: Any, path: Any) -> bool:
+    """Return True when a UAT case's method/path are safe shell tokens."""
+    return (
+        isinstance(method, str)
+        and method.upper() in _HTTP_METHODS
+        and isinstance(path, str)
+        and bool(_SAFE_URL_PATH_RE.fullmatch(path))
+    )
 
 
 def _run_command_safe(cmd: str, timeout: int = 60) -> tuple[int, str, str]:

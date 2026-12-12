@@ -13,6 +13,22 @@ mkdir -p /app/output
 chown -R ${APP_UID}:${APP_GID} /app/output 2>/dev/null || true
 chmod -R g+rw /app/output 2>/dev/null || true
 
+# ── Secret hygiene check (R5) — runs BEFORE any service starts ──
+# Advisory only: the OpenHands gateway secret must not run unset or at the
+# example default "changeme". Warn loudly to stderr but do NOT fail the
+# container — this is a local dev tool and a hard fail would break existing
+# deployments. Set STRICT_SECRETS=1 to turn the same condition into a hard
+# stop. The if-statement form is deliberately set -e safe: condition lists
+# are exempt from errexit, so a failing test never aborts the script.
+if [ -z "${OH_SECRET_KEY:-}" ] || [ "${OH_SECRET_KEY:-}" = "changeme" ]; then
+    echo "[Entrypoint] WARNING: OH_SECRET_KEY is unset or equals the example default 'changeme'." >&2
+    echo "[Entrypoint] WARNING: the OpenHands gateway secret is weak/unset — set a strong value before any non-local use." >&2
+    if [ "${STRICT_SECRETS:-}" = "1" ]; then
+        echo "[Entrypoint] STRICT_SECRETS=1 — refusing to start with a weak/unset OH_SECRET_KEY." >&2
+        exit 1
+    fi
+fi
+
 export PYTHONPATH="/app:${PYTHONPATH:-}"
 
 # ── Health server (port 8081) — background process ───────────

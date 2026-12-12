@@ -5,10 +5,16 @@ Refactored from build.py, seed_data.py, verify.py.
 
 import os
 import re
+import shlex
 import subprocess
 import yaml
 from pathlib import Path
 from typing import Optional
+
+# Binary allowlist + shell-metacharacter grammar shared with the VERIFY
+# acceptance-test runner (single source of truth for "what may reach a
+# shell" in this package).
+from .verify_acceptance import _ALLOWED_CHECK_BINARIES, _SHELL_META_RE
 
 
 def _is_safe_relative_path(path: str) -> bool:
@@ -43,6 +49,50 @@ def _is_safe_relative_path(path: str) -> bool:
     if any(len(c) > 150 for c in parts):
         return False
     return True
+
+
+# ── Build-command validation (LLM-output hardening) ──────────────
+# Commands parsed out of LLM output (parse_llm_output COMMAND blocks and
+# bash fences) are executed via ``run_command`` with shell=True. Without
+# validation that is an RCE surface: a prompt-injected spec can emit
+# ``=== COMMAND: ... ===`` blocks containing arbitrary shell. The same
+# grammar as the VERIFY acceptance checks applies (binary allowlist + no
+# shell metacharacters), plus ``&&``/``||`` chains, which are validated
+# segment by segment. A rejected command is never executed.
+_CHAIN_SPLIT_RE = re.compile(r"&&|\|\|")
+
+
+def validate_build_command(cmd: str) -> tuple[bool, str]:
+    """Return ``(True, "")`` when *cmd* is safe to hand to the shell.
+
+    Returns ``(False, reason)`` when the command contains shell
+    metacharacters, an unparseable quoting, an empty chain segment, or an
+    argv[0] binary outside ``_ALLOWED_CHECK_BINARIES``.
+    """
+    if not cmd or not cmd.strip():
+        return False, "rejected: empty command"
+    for segment in _CHAIN_SPLIT_RE.split(cmd):
+        segment = segment.strip()
+        if not segment:
+            return False, "rejected: empty chain segment"
+        if _SHELL_META_RE.search(segment):
+            return False, "rejected: shell metacharacters in command"
+        try:
+            argv = shlex.split(segment)
+        except ValueError as e:
+            return False, f"rejected: unparseable command ({e})"
+        if not argv:
+            return False, "rejected: empty command"
+        base = argv[0].rsplit("/", 1)[-1]
+        if base not in _ALLOWED_CHECK_BINARIES:
+            return False, f"rejected: binary '{base}' not in allowlist"
+    return True, ""
+
+
+# Compose service names are interpolated into shell commands
+# (``docker compose build/up/logs {_svc}``); only names that are safe
+# shell tokens may be returned by resolve_app_service.
+_SAFE_SERVICE_NAME_RE = re.compile(r"[A-Za-z0-9_-]+")
 
 
 def parse_llm_output(
@@ -253,7 +303,14 @@ def resolve_app_service(docker_proj: str) -> str:
             try:
                 with open(compose_path) as f:
                     dc = yaml.safe_load(f) or {}
-                services = dc.get("services", {})
+                # Service names from a generated compose file are
+                # interpolated into shell commands downstream — keep only
+                # names that are safe shell tokens.
+                services = {
+                    k: v
+                    for k, v in (dc.get("services") or {}).items()
+                    if isinstance(k, str) and _SAFE_SERVICE_NAME_RE.fullmatch(k)
+                }
                 # Priority 1: service with build: . or build: ./
                 for svc_name, svc_conf in services.items():
                     if isinstance(svc_conf, dict):

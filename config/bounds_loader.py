@@ -113,6 +113,41 @@ class Bounds:
             _bounds_data, "verify.acceptance_timeout_s", 60
         )
 
+        # Acceptance-check binary allowlist (R2 security hardening):
+        # argv[0] basename of every spec-derived acceptance check must
+        # be in this list. Absence yields the narrowed default —
+        # network/container/VCS/interpreter binaries are excluded.
+        acceptance_allowed_binaries: list = _resolve(
+            _bounds_data,
+            "verify.acceptance_allowed_binaries",
+            [
+                # language / build tooling
+                "pytest",
+                "make",
+                "npm",
+                "npx",
+                "cargo",
+                "go",
+                # POSIX utilities (no shells)
+                "true",
+                "false",
+                "echo",
+                "test",
+                "printf",
+                "sleep",
+                "which",
+                "uname",
+                "env",
+                # inspection
+                "ls",
+                "cat",
+                "grep",
+                "diff",
+                "cmp",
+                "jq",
+            ],
+        )
+
     class Observability:
         # B1: long-run liveness heartbeat cadence; 0 disables heartbeat events
         heartbeat_interval_s: int = _resolve(

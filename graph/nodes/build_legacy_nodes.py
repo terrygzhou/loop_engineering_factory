@@ -30,6 +30,7 @@ from .build_helpers import (
     parse_tasks_to_backlog,
     resolve_app_service,
     write_files_to_project,
+    validate_build_command,
 )
 
 
@@ -437,6 +438,23 @@ def unit_test_node(state: BuildSubState) -> BuildSubState:
     # Run pre-build commands
     for desc, cmd in cmds:
         if "build" in desc.lower() or "test" in desc.lower():
+            continue
+        # cmds are parsed from LLM output and run with shell=True — validate
+        # against the binary allowlist + metacharacter grammar first; a
+        # rejected command is recorded as an error and never executed.
+        safe, reject_reason = validate_build_command(cmd)
+        if not safe:
+            writer(
+                {
+                    "type": "progress",
+                    "phase": "BUILD",
+                    "step": "UNIT_TEST",
+                    "detail": f"Command '{desc}' not executed — {reject_reason}",
+                    "ts": time.time(),
+                }
+            )
+            state["errors"].append(f"Pre-build command rejected: {reject_reason}")
+            state["errors"] = state["errors"][-bounds.feedback.max_error_entries :]
             continue
         rc, _, err = _run_command(cmd, workdir=docker_proj)
         if rc != 0:

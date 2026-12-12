@@ -1,40 +1,45 @@
-# HANDOFF — SOLN intake: full wiring verified + open_items type fix
+# HANDOFF — Security remediation: scan, fixes, residual-risk hardening
 
 ## Context
-Branch `dify-workflow-incorporation`. Issue EYW-703: ArcKit SOLN artefact
-intake. All T0/T1/T2 code was already in place (prior session); this span
-verified the wiring end-to-end, fixed one spec/impl mismatch, and closed out
-the test gate.
+Repo-wide security scan (2026-12-12). Phase 1 fixed 4 vulnerability
+classes; Phase 2 remediated 5 residual risks via a 6-task team board
+(all completed; see `docs/security-remediation.md` for the full record).
+Work is UNCOMMITTED in the working tree on top of `4656310`.
 
-## Done (this session)
-- Verified SOLN wiring: loader (extractor, validation, W3 handoff) →
-  `ArcKitContext.solution_design` → DISCOVER carry-forward → BUILD prompt
-  → VERIFY advisory.
-- **Fixed `open_items` type mismatch** (design.md spec says `list[str]`,
-  loader returned a single string → `_soln_traceability_advisory`
-  character-by-character iteration bug):
-  - `tools/arckit_loader.py` `_open_items()` now returns `list[str]`
-    (comma-split).
-  - `tests/test_arckit_build_context.py` assertion updated to whole-item.
-- Added 3 VERIFY-advisory tests to `TestSolnExtractor`
-  (unmapped + open-items listing, all-mapped → empty, Partial row → ID).
-- Ticked T0/T1/T2/T3.1/T3.2 in
-  `openspec/changes/2026-10-25-arckit-soln-artefact-intake/tasks.md`.
-  T3.3 (`openspec validate --strict`) still unchecked: CLI unavailable.
+## Phase 1 fixes (vulnerabilities)
+- **V1** skill-API path traversal → arbitrary rmtree: name validation in
+  `tools/skill_manager.py` (register/remove/update) + 400 mapping.
+- **V2** git argument injection (`ref` → `--upload-pack=<cmd>` RCE):
+  `_validate_git_ref` before any subprocess call.
+- **V3** CORS `*` + credentials (Starlette reflects any Origin): explicit
+  localhost allowlist in `frontend/backend/app.py` (`LOOP_UI_CORS_ORIGINS`).
+- **V4** LLM→shell RCE in legacy BUILD fallback: `validate_build_command`
+  (allowlist + metachar grammar), UAT method/path validation, compose
+  service-name sanitization. Tests: `tests/test_security_hardening.py`.
+
+## Phase 2 remediations (residual risks, tasks 1–5)
+- **R1** opt-in bearer auth: `LOOP_API_TOKEN` on all `/api/*` + WS
+  `?token=`; UI support in `frontend/static/js/app.js`.
+- **R2** acceptance allowlist now config-driven + narrowed
+  (`bounds.verify.acceptance_allowed_binaries`, 21 binaries).
+- **R3** `workflow.allow_local_build_fallback` gates all 5 local-BUILD
+  fallback sites (default true = current behavior; audit events both ways).
+- **R4** `tools/path_guard.py` jails context_folder/arckit_artifacts to
+  repo root + `LOOP_CONTEXT_ROOTS`; enforced at `/api/start` + DISCOVER.
+- **R5** Phoenix/lef-mcp binds → 127.0.0.1; entrypoint secret warning
+  (`STRICT_SECRETS=1` = hard stop); `scripts/check_secrets.sh`
+  (force-added to index — `scripts/` is gitignored, uat_pipeline precedent).
 
 ## Test gate
-- `pytest tests/test_arckit_build_context.py -q` → **20 passed**.
-- `pytest tests/ -q` (with sandbox ignores/deselects) → **716 passed**.
-  2 sandbox-environment failures (`/app/build` read-only fs, HIL runner)
-  are unrelated to SOLN; they pass in normal CI.
-- `ruff check` on modified files → clean.
+- `pytest tests/ -q --ignore=tests/test_w3_behavioral.py --ignore=tests/test_mcp_adapter.py`
+  → **840 passed, 0 failures** (pre-remediation baseline: 792).
+- `ruff check .` → clean. `bash -n` on both shell scripts → OK.
+- Caveat: `tests/test_path_guard.py` widens LOOP_CONTEXT_ROOTS at
+  collection time — discover test files fail standalone without it.
 
-## Pushed
-All SOLN work committed + pushed to `origin/dify-workflow-incorporation`:
-- `3ba9391` feat: SOLN intake T0–T2 (loader, carry-forward, BUILD, VERIFY)
-- `9796e52` docs: tick T0–T3.2 in tasks.md
-- `95be5cb` fix: spec/design absent-case contract (`dict` default, not `None`)
-
-## Remaining (T3.3)
-- `openspec validate 2026-10-25-arckit-soln-artefact-intake --strict`
-  — CLI unavailable in agent env; run in CI or locally.
+## Reviewer should check
+1. Full `git diff` — 15 modified + 7 new files, all within declared scopes.
+2. `docs/security-remediation.md` — knobs table + accepted residual risks.
+3. External Dify configs pointing at `172.17.0.1:8003` must re-point
+   (compose bind is now loopback; compose-network DNS unaffected).
+4. Decide whether to commit; nothing is committed yet.

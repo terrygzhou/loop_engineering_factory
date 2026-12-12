@@ -29,6 +29,7 @@ from langgraph.types import interrupt
 from config.loader import config as _cfg
 from tools.audit_logger import AuditLog
 from tools.loader import build_skill_registry
+from tools.path_guard import resolve_within_roots
 from tools.stream_writer import safe_stream_writer
 
 from graph.nodes.discover_scan import _collect_plain_docs  # noqa: F401
@@ -66,8 +67,39 @@ from graph.nodes.discover_interview import _refine_idea  # noqa: F401
 from tools.llm import invoke_skill  # noqa: F401
 
 
+def _jail_discover_paths(raw_folder, raw_files, audit):
+    """R4 path jail for DISCOVER inputs (defense-in-depth under the
+    /api/start validation).
+
+    Keeps only values that resolve inside an allowed root (repo root +
+    LOOP_CONTEXT_ROOTS). Rejected values degrade to empty/skipped
+    (Decision 3 — never raise) and are recorded as audit events.
+    """
+    folder = str(raw_folder or "").strip()
+    if folder and resolve_within_roots(folder) is None:
+        audit._log(
+            "path.rejected",
+            {"phase": "DISCOVER", "kind": "context_folder", "path": folder},
+        )
+        folder = ""
+    files: list[str] = []
+    for raw in raw_files or []:
+        entry = str(raw).strip()
+        if not entry:
+            continue
+        if resolve_within_roots(entry) is None:
+            audit._log(
+                "path.rejected",
+                {"phase": "DISCOVER", "kind": "arckit_artifact", "path": entry},
+            )
+            continue
+        files.append(entry)
+    return folder, files
+
+
 async def discover_node(state: dict) -> dict:
     writer = safe_stream_writer()  # fallback for tests/CLI
+    audit = AuditLog(state.get("cycle_id", "0"), state.get("trace_id"))
 
     # ── State override wins if explicitly set; None = use config fallback ──
     override = state.get("auto_approve_override")
@@ -92,14 +124,15 @@ async def discover_node(state: dict) -> dict:
     arckit_ctx = None
     # Explicit operator-supplied artefact list (Option 1+2): when present it
     # replaces glob discovery for this run; a HIL setup answer can add to it.
-    arckit_files = [
-        str(p).strip() for p in (state.get("arckit_artifacts") or []) if str(p).strip()
-    ]
+    # R4 path jail: only inputs resolving inside an allowed root are kept;
+    # rejected values degrade to empty/skipped with an audit event.
+    ctx_folder, arckit_files = _jail_discover_paths(
+        state.get("context_folder") or "", state.get("arckit_artifacts") or [], audit
+    )
     # Scan only when there is something to scan: a non-empty context folder
     # OR an explicit operator-supplied artefact list. An empty context folder
     # with no explicit files is a greenfield run — scanning Path("/dev/null")
     # is pointless and triggers a spurious NO_ARTIFACTS warning.
-    ctx_folder = state.get("context_folder") or ""
     if not auto_approve and (ctx_folder or arckit_files):
         try:
             from tools.arckit_loader import load_arckit_artifacts
@@ -175,16 +208,18 @@ async def discover_node(state: dict) -> dict:
         hil_pauses_completed += 1
         project_name = setup.get("project_name", "")
         project_description = setup.get("project_description", "")
-        context_folder = setup.get("context_folder", "")
         # HIL setup answer may supply the explicit artefact list (newline-
         # separated). Re-scan so auto-population + audit reflect it (§8).
+        # R4 path jail: re-check the HIL-supplied values (defense-in-depth).
         raw_artifacts = setup.get("arckit_artifacts") or ""
         artifact_lines = (
             raw_artifacts
             if isinstance(raw_artifacts, list)
             else str(raw_artifacts).splitlines()
         )
-        arckit_files = [str(ln).strip() for ln in artifact_lines if str(ln).strip()]
+        context_folder, arckit_files = _jail_discover_paths(
+            setup.get("context_folder", ""), artifact_lines, audit
+        )
         if arckit_files:
             try:
                 from tools.arckit_loader import load_arckit_artifacts
@@ -202,6 +237,13 @@ async def discover_node(state: dict) -> dict:
         project_name = state.get("project_name", "Untitled")
         project_description = state.get("project_description", "")
         context_folder = state.get("context_folder", "")
+
+    # R4 path jail (consumption point): _extract_doc_prefill + _scan_codebase
+    # read context_folder directly; re-check the branch-resolved value so a
+    # rejected input degrades to greenfield (empty folder) instead of being
+    # read from disk. (Placed before the improve-mode override, which swaps
+    # in an internal deployed path and returns early without scanning.)
+    context_folder, _ = _jail_discover_paths(context_folder, [], audit)
 
     # ── Run-mode / recipe selection seam (EYW-458) ──
     # A run can opt into a recipe (run-mode field); an empty/absent value
@@ -342,7 +384,6 @@ async def discover_node(state: dict) -> dict:
             interview_notes = answers.get("interview_notes", "")
 
     # ── Scan existing codebase ──
-    audit = AuditLog(state.get("cycle_id", "0"), state.get("trace_id"))
     audit.log_node_input(
         "DISCOVER",
         {

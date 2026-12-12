@@ -40,6 +40,12 @@ workflow:
   hil_mode: auto
   max_retries: 2
   skill_registry_path: skills
+  # R3: allow the gateway-unreachable BUILD fallback to run the local BUILD
+  # subgraph, which executes allowlisted build commands (pip/npm/docker/...)
+  # inside the orchestrator container. Set to false to DISABLE local command
+  # execution: a gateway failure then halts BUILD with a typed error instead
+  # of falling back. Default true = current behavior.
+  allow_local_build_fallback: true
 superApp:
   mode: agent
   openhands_url: http://openhands-server:8000

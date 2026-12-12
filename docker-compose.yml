@@ -102,7 +102,8 @@ services:
   phoenix:
     image: arizephoenix/phoenix:latest
     ports:
-      - "46006:6006"
+      # Loopback-only (R5 hardening): local tracing UI — not meant for LAN.
+      - "127.0.0.1:46006:6006"
     environment:
       - PHOENIX_DATABASE_URI=/var/lib/phoenix/phoenix.db
       - PHOENIX_HOST=0.0.0.0
@@ -243,6 +244,10 @@ services:
   promtail:
     image: grafana/promtail:3.0.0
     volumes:
+      # R5: KEEP — promtail requires the Docker socket for container-log
+      # discovery. :ro confirmed. Residual risk: the socket still grants
+      # Docker API read access (container enumeration + log streams) to this
+      # container; accepted on a single-host dev box.
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - ./observability/promtail/promtail-config.yaml:/etc/promtail/promtail.yaml:ro
     command: ["-config.file=/etc/promtail/promtail.yaml"]
@@ -278,9 +283,12 @@ services:
     build: .
     command: python3 -m service.mcp.server --host 0.0.0.0 --port 8003
     ports:
-      - "8003:8003" # host reachability for the Dify console stack (same host);
-        # Dify's MCP client connects server-side from its own container,
-        # which reaches this via the host's docker bridge IP (172.17.0.1)
+      # Loopback-only (R5 hardening; was exposed on all interfaces). Dify's
+      # MCP client connects server-side over the compose network at
+      # http://lef-mcp:8003/mcp, which is unaffected by the host bind. Any
+      # client that dialed the host's docker bridge IP (172.17.0.1:8003)
+      # must re-point at the service DNS name, or use 127.0.0.1 from the host.
+      - "127.0.0.1:8003:8003"
     environment:
       - LEF_MCP_API_KEY=${LEF_MCP_API_KEY}
       - CHECKPOINT_DB=/app/build/checkpoints.db

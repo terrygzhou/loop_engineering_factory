@@ -53,6 +53,37 @@ verify:
   # Per-acceptance-test-check subprocess timeout (W5
   # verify-acceptance-criteria); 0 -> immediate timeout (no budget)
   acceptance_timeout_s: 60
+  # Acceptance-check binary allowlist (R2 security hardening): argv[0]
+  # basename of every spec-derived acceptance check must be in this
+  # list. Narrowed default — network/container/VCS/interpreter binaries
+  # (curl, docker, git, python, node, pip, ...) are deliberately absent;
+  # add them here only if a deployment explicitly needs them.
+  acceptance_allowed_binaries:
+    # language / build tooling
+    - pytest
+    - make
+    - npm
+    - npx
+    - cargo
+    - go
+    # POSIX utilities (no shells: a shell argv would re-open the
+    # arbitrary-execution surface the allowlist is meant to close)
+    - "true"  # quoted: YAML would otherwise parse as boolean
+    - "false"
+    - echo
+    - test
+    - printf
+    - sleep
+    - which
+    - uname
+    - env
+    # inspection
+    - ls
+    - cat
+    - grep
+    - diff
+    - cmp
+    - jq
 
 # ── Feedback & logging limits ────────────────────────────────────
 feedback:

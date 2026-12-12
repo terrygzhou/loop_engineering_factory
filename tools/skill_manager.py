@@ -50,6 +50,32 @@ class SkillRegistrationError(Exception):
     """Raised when registering a skill whose SKILL.md is malformed (no frontmatter name)."""
 
 
+# A skill name must start with an ASCII letter, end with a letter or
+# digit, and contain only ASCII letters, digits, '-' or '_'. Enforced on
+# every entry point that interpolates ``name`` into a filesystem path
+# (register/remove/update) so a traversal name like ``../../etc`` can
+# never reach ``shutil.rmtree`` or a file read outside the skills dir.
+_SKILL_NAME_RE = re.compile(r"[a-z][a-z0-9_-]*[a-z0-9]|[a-z]")
+
+# Git refs/branches accepted by ``_git_clone_or_pull``: must start with an
+# alphanumeric (so a ref can never be parsed as a git option — e.g.
+# ``--upload-pack=<cmd>`` is argument-injection RCE on ``git fetch``) and
+# contain only the characters valid in git ref names, with no ``..``.
+_GIT_REF_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]*")
+
+
+def _validate_skill_name(name: str) -> None:
+    """Raise SkillRegistrationError unless *name* is a safe skills-dir child."""
+    if not name or not _SKILL_NAME_RE.fullmatch(name):
+        raise SkillRegistrationError(f"Invalid skill name: {name!r}")
+
+
+def _validate_git_ref(ref: str) -> None:
+    """Raise SkillUpdateError unless *ref* is a safe git ref (no option injection)."""
+    if not ref or ".." in ref or not _GIT_REF_RE.fullmatch(ref):
+        raise SkillUpdateError(f"Invalid git ref: {ref!r}")
+
+
 def _skills_dir() -> Path:
     """Resolve the skills root from config (host ./skills or container /app/skills)."""
     return Path(config.workflow.skill_registry_path).expanduser()
@@ -134,12 +160,9 @@ def register_skill(
     Raises SkillRegistrationError on malformed input; any partial write is
     rolled back before the raise.
     """
-    # A skill name must start with an ASCII letter, end with a letter or
-    # digit, and contain only ASCII letters, digits, '-' or '_' (UAT
-    # Finding 5: '7bad', '-leading', 'trailing-' and 'UPPER' previously
-    # slipped through the isalnum check).
-    if not name or not re.fullmatch(r"[a-z][a-z0-9_-]*[a-z0-9]|[a-z]", name):
-        raise SkillRegistrationError(f"Invalid skill name: {name!r}")
+    # UAT Finding 5: '7bad', '-leading', 'trailing-' and 'UPPER' previously
+    # slipped through the isalnum check; traversal names are rejected too.
+    _validate_skill_name(name)
 
     target_dir = _skills_dir() / name
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -167,6 +190,10 @@ def register_skill(
 
 def remove_skill(name: str) -> bool:
     """Delete skills/<name>/. Returns True if a directory was removed."""
+    # Reject traversal names before they reach shutil.rmtree: without this
+    # guard a name like '../../etc' (or an absolute path, which pathlib
+    # substitutes wholesale) deletes directories outside the skills dir.
+    _validate_skill_name(name)
     target = _skills_dir() / name
     if not target.is_dir():
         return False
@@ -182,6 +209,10 @@ def _git_clone_or_pull(repo: str, ref: str, dest: Path) -> None:
     Raises SkillUpdateError on any failure.
     """
     timeout = getattr(config.Skills, "update_timeout_s", 120)
+    # ``ref`` flows into ``git fetch origin <ref>``; an option-shaped ref
+    # (e.g. ``--upload-pack=<cmd>``) would be parsed as a git argument and
+    # execute <cmd>. Validate before any subprocess call.
+    _validate_git_ref(ref)
     if not dest.exists():
         cmd = ["git", "clone", "--depth", "1", "--branch", ref, repo, str(dest)]
         try:
@@ -243,6 +274,10 @@ def update_skill(
     source's ref. Raises SkillUpdateError if the skill is not present in the
     cloned repo.
     """
+    # Validate before the cache read below: ``name`` is interpolated into
+    # ``dest / "skills" / name / "SKILL.md"`` and into register_skill's
+    # write path — a traversal name must never reach either.
+    _validate_skill_name(name)
     sources = _load_sources()
     if not sources:
         raise SkillUpdateError(
