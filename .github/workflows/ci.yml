@@ -113,12 +113,19 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run Trivy filesystem scan
+        # Org security gate (EYWA-211): HIGH/CRITICAL, fixable-only, with
+        # secret + IaC scanners. Version pinned at v0.36.0 (already proven
+        # in this pipeline; upgrades are separate PRs).
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: "fs"
           scan-ref: "."
-          format: "table"
+          scanners: vuln,secret,misconfig
           severity: "CRITICAL,HIGH"
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          skip-dirs: node_modules,.venv,dist,build,target
+          format: "table"
           exit-code: "1"
 
       - name: Set up Docker Buildx

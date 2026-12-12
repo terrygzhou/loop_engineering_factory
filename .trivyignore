@@ -1,0 +1,6 @@
+# .trivyignore — accepted-risk exceptions for the Trivy security gate (EYWA-211).
+#
+# One entry per accepted risk:
+#   <CVE-ID>    # <package>@<version> — reason — accepted YYYY-MM-DD — owner
+#
+# Review monthly (Pillar 4 BAU ops). Remove entries once the fix has shipped.

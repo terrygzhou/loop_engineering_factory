@@ -1,0 +1,48 @@
+name: security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1"   # weekly Monday sweep
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+# NOTE (EYWA-211): the blocking Trivy fs gate for this repo lives in
+# ci.yml (job "security-scan", kept in place and aligned to the org
+# gate flags). This workflow adds the gitleaks job and the weekly
+# non-blocking MEDIUM sweep.
+
+jobs:
+  gitleaks:
+    name: gitleaks
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  weekly-report:
+    name: weekly-report
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Trivy sweep incl. MEDIUM (non-blocking)
+        uses: aquasecurity/trivy-action@0.24.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: MEDIUM,HIGH,CRITICAL
+          exit-code: "0"
+          format: table
+          skip-dirs: node_modules,.venv,dist,build,target
