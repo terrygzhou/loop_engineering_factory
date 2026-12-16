@@ -60,6 +60,17 @@ jobs:
           # built-in defaults without editing this workflow.
           LINTER_RULES_PATH: ".github/linters"
 
+      - name: Restore workspace ownership (super-linter container runs as root)
+        if: always()
+        run: |
+          # The super-linter docker container writes root-owned log/output
+          # files into the shared _work workspace. On self-hosted runners
+          # that poisons checkout cleanup (EACCES on unlink) for every
+          # subsequent job in this repo. Re-chown via a root container so
+          # the next job's checkout can clean the workspace.
+          docker run --rm -v "$GITHUB_WORKSPACE:/w" alpine:3 \
+            chown -R "$(id -u):$(id -g)" /w
+
       - name: Upload Super-Linter log
         if: always()
         uses: actions/upload-artifact@v4
