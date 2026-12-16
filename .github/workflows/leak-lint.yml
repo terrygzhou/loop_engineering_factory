@@ -17,7 +17,7 @@ on:
 jobs:
   leak-lint:
     name: EDI Decoupling Lint (graph/ + skills/)
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, pop-os]
     steps:
       - uses: actions/checkout@v4
 
