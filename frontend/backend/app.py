@@ -4,12 +4,13 @@ Uses WorkflowBridge to run the actual LangGraph workflow or a simulated one.
 """
 
 import asyncio
+import hmac
 import os
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
@@ -72,10 +73,31 @@ class WorkflowResponse(BaseModel):
 
 # ─── App Setup ─────────────────────────────────────────────────────────────
 
+# EYWA-409: optional single-token auth + restricted CORS.
+# LOOP_API_TOKEN unset = local-dev mode (today's behaviour, with a
+# startup warning); set it to require `X-API-Token` on /api/* and /ws/*.
+# LOOP_CORS_ORIGINS is a comma-separated allowlist; default localhost only.
+def _api_token() -> str:
+    return os.environ.get("LOOP_API_TOKEN", "").strip()
+
+
+def _cors_origins() -> list[str]:
+    raw = os.environ.get("LOOP_CORS_ORIGINS", "")
+    if raw.strip():
+        return [o.strip() for o in raw.split(",") if o.strip()]
+    return ["http://127.0.0.1:4080", "http://localhost:4080", "http://127.0.0.1:48011", "http://localhost:48011"]
+
+
+def require_api_token(x_api_token: str = Header(default="")) -> None:
+    expected = _api_token()
+    if expected and not hmac.compare_digest(x_api_token or "", expected):
+        raise HTTPException(status_code=401, detail="Missing or invalid X-API-Token")
+
+
 app = FastAPI(title="Loop Engineering UI", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -105,6 +127,8 @@ async def startup():
     else:
         print("⚠ opentelemetry packages not installed — tracing disabled")
 
+    if not _api_token():
+        print("⚠ LOOP_API_TOKEN unset — API unauthenticated (local-dev mode; set it for shared hosts)")
     print("✓ Loop Engineering UI backend started")
     bridge._try_import_real()
     if bridge._use_real_workflow:
@@ -124,7 +148,7 @@ async def serve_frontend():
     return HTMLResponse(content="<h1>Frontend not found</h1>")
 
 
-@app.get("/api/status")
+@app.get("/api/status", dependencies=[Depends(require_api_token)])
 async def get_status():
     """Get current workflow status.
 
@@ -169,7 +193,7 @@ async def get_status():
     )
 
 
-@app.get("/api/metrics")
+@app.get("/api/metrics", dependencies=[Depends(require_api_token)])
 async def get_metrics():
     """Get current cycle metrics and thresholds."""
     from config.guardrails import _DEFAULTS
@@ -189,13 +213,13 @@ async def get_metrics():
     }
 
 
-@app.get("/api/phases")
+@app.get("/api/phases", dependencies=[Depends(require_api_token)])
 async def get_phases():
     """Get phase details."""
     return list(bridge.phase_states.values())
 
 
-@app.post("/api/start")
+@app.post("/api/start", dependencies=[Depends(require_api_token)])
 async def start_workflow(req: StartRequest):
     """Start a new workflow cycle with user requirements.
 
@@ -241,7 +265,7 @@ async def start_workflow(req: StartRequest):
     return {"status": "started", "cycle": bridge.cycle}
 
 
-@app.post("/api/abort")
+@app.post("/api/abort", dependencies=[Depends(require_api_token)])
 async def abort_workflow():
     """Abort the running workflow and reset state."""
     if bridge.status not in ("running", "waiting"):
@@ -250,7 +274,7 @@ async def abort_workflow():
     return result
 
 
-@app.post("/api/input")
+@app.post("/api/input", dependencies=[Depends(require_api_token)])
 async def submit_input(user_input: UserInput):
     """Submit user input for a waiting phase."""
     bridge.user_inputs[user_input.phase] = user_input.value
@@ -280,7 +304,7 @@ class SkillUpdateRequest(BaseModel):
     ref: Optional[str] = None
 
 
-@app.get("/api/skills")
+@app.get("/api/skills", dependencies=[Depends(require_api_token)])
 async def api_skills_list():
     """List every skill under the configured skills dir."""
     from tools.skill_manager import list_skills
@@ -288,7 +312,7 @@ async def api_skills_list():
     return {"skills": list_skills()}
 
 
-@app.post("/api/skills/register")
+@app.post("/api/skills/register", dependencies=[Depends(require_api_token)])
 async def api_skills_register(req: SkillRegisterRequest):
     """Register a new skill from raw SKILL.md text."""
     from tools.skill_manager import SkillRegistrationError, register_skill
@@ -300,7 +324,7 @@ async def api_skills_register(req: SkillRegisterRequest):
     return entry
 
 
-@app.post("/api/skills/remove")
+@app.post("/api/skills/remove", dependencies=[Depends(require_api_token)])
 async def api_skills_remove(req: SkillRemoveRequest):
     """Remove a skill by name."""
     from tools.skill_manager import remove_skill
@@ -308,7 +332,7 @@ async def api_skills_remove(req: SkillRemoveRequest):
     return {"removed": remove_skill(req.name)}
 
 
-@app.post("/api/skills/update")
+@app.post("/api/skills/update", dependencies=[Depends(require_api_token)])
 async def api_skills_update(req: SkillUpdateRequest):
     """Update a skill from a configured GitHub source."""
     from tools.skill_manager import SkillUpdateError, update_skill
@@ -320,7 +344,7 @@ async def api_skills_update(req: SkillUpdateRequest):
     return entry
 
 
-@app.post("/api/skills/sync")
+@app.post("/api/skills/sync", dependencies=[Depends(require_api_token)])
 async def api_skills_sync():
     """Sync every skill from every configured GitHub source."""
     from tools.skill_manager import sync_from_sources
@@ -328,7 +352,7 @@ async def api_skills_sync():
     return {"results": sync_from_sources()}
 
 
-@app.get("/api/skills/recommendations")
+@app.get("/api/skills/recommendations", dependencies=[Depends(require_api_token)])
 async def api_skills_recommendations():
     """Read the persistent skill-review recommendations written by REFLECT.
 
@@ -348,6 +372,12 @@ async def api_skills_recommendations():
 @app.websocket("/ws/progress")
 async def websocket_endpoint(websocket: WebSocket):
     """WebSocket for real-time progress updates."""
+    expected = _api_token()
+    if expected:
+        supplied = websocket.headers.get("x-api-token", "") or websocket.query_params.get("token", "")
+        if not hmac.compare_digest(supplied or "", expected):
+            await websocket.close(code=1008)  # policy violation
+            return
     await bridge.connect_ws(websocket)
     try:
         while True:
