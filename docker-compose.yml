@@ -16,6 +16,8 @@ services:
       - LOG_LEVEL=info
       - LOG_FORMAT=json
       - OBSERVABILITY_PORT=8081
+      - LOOP_API_TOKEN=${LOOP_API_TOKEN:-}
+      - LOOP_CORS_ORIGINS=${LOOP_CORS_ORIGINS:-}
       - PYTHONPATH=/app
     volumes:
       - skills_data:/root/.hermes/skills
@@ -102,7 +104,7 @@ services:
   phoenix:
     image: arizephoenix/phoenix:latest
     ports:
-      - "46006:6006"
+      - "127.0.0.1:46006:6006"  # EYWA-409: localhost only
     environment:
       - PHOENIX_DATABASE_URI=/var/lib/phoenix/phoenix.db
       - PHOENIX_HOST=0.0.0.0
@@ -278,7 +280,7 @@ services:
     build: .
     command: python3 -m service.mcp.server --host 0.0.0.0 --port 8003
     ports:
-      - "8003:8003" # host reachability for the Dify console stack (same host);
+      - "127.0.0.1:8003:8003" # EYWA-409: localhost only (Dify console on same host)
         # Dify's MCP client connects server-side from its own container,
         # which reaches this via the host's docker bridge IP (172.17.0.1)
     environment:
