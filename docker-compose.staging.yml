@@ -1,0 +1,24 @@
+# Staging override — EYWA-409 RELEASE.
+#
+# Use with the base file, under a distinct project name so staging never
+# shares containers/volumes with the production (`loop_factory`) stack:
+#
+#   docker compose -p loop_factory_staging \
+#     -f docker-compose.yml -f docker-compose.staging.yml \
+#     up -d --build loop
+#
+# Staging binds localhost-only ports offset from production
+# (4080/48011/48081 -> 14080/14801/14808) and always sets
+# LOOP_API_TOKEN, so the smoke test exercises the EYWA-409 auth path
+# (unauthenticated -> 401, X-API-Token -> 200). Override the token with
+# STAGING_LOOP_API_TOKEN in the shell; never commit a real one.
+services:
+  loop:
+    ports: !override
+      - "127.0.0.1:14080:80"    # nginx — static frontend (staging)
+      - "127.0.0.1:14801:8011" # uvicorn — FastAPI backend (staging)
+      - "127.0.0.1:14808:8081" # health server (staging)
+    environment:
+      - ENVIRONMENT=staging
+      - LOOP_API_TOKEN=${STAGING_LOOP_API_TOKEN:-eywa409-staging-token}
+      - LOOP_CORS_ORIGINS=http://127.0.0.1:14080,http://localhost:14080,http://127.0.0.1:14801,http://localhost:14801
