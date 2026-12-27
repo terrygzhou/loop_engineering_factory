@@ -7,6 +7,7 @@ graph.nodes.build_subgraph_legacy so test monkeypatch targets keep working.
 """
 
 import json
+import shlex
 import subprocess
 import time
 from pathlib import Path
@@ -176,10 +177,13 @@ def _run_superApp_scripted(
 
         if case_type == "endpoint":
             path = case.get("path", "/")
-            method = case.get("method", "GET")
-
+            method = str(case.get("method", "GET")).upper()
+            # EYWA-409: method/path come from LLM cases — allowlist the
+            # method and quote the URL so shell metachars can't inject.
+            if method not in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}:
+                method = "GET"
             rc, out, err = _run_command_safe(
-                f"curl -s -w '%{{http_code}}' -o /dev/null {method} {base_url}{path}",
+                f"curl -s -w '%{{http_code}}' -o /dev/null -X {shlex.quote(method)} {shlex.quote(base_url + path)}",
                 timeout=30,
             )
             http_code = out.strip()
@@ -189,10 +193,11 @@ def _run_superApp_scripted(
 
         elif case_type == "api":
             path = case.get("path", "/")
-            method = case.get("method", "GET")
-
+            method = str(case.get("method", "GET")).upper()
+            if method not in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}:
+                method = "GET"
             rc, out, err = _run_command_safe(
-                f"curl -s -X {method} {base_url}{path}", timeout=30
+                f"curl -s -X {shlex.quote(method)} {shlex.quote(base_url + path)}", timeout=30
             )
             ok = len(out) > 0
             detail = f"Response: {out[:100]}"

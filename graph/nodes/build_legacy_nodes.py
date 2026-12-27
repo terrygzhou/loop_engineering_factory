@@ -13,6 +13,7 @@ so that test monkeypatch targets ("graph.nodes.build_subgraph_legacy.invoke_skil
 import ast
 import json
 import re
+import shlex
 import subprocess
 import time
 from pathlib import Path
@@ -462,7 +463,7 @@ def unit_test_node(state: BuildSubState) -> BuildSubState:
     )
     _svc = resolve_app_service(docker_proj)
     rc, out, err = _run_command(
-        f"docker compose build --no-cache {_svc}", timeout=300, workdir=docker_proj
+        f"docker compose build --no-cache {shlex.quote(_svc)}", timeout=300, workdir=docker_proj
     )
     if rc != 0:
         # If no Docker daemon is reachable in this environment, a Docker
@@ -517,7 +518,7 @@ def unit_test_node(state: BuildSubState) -> BuildSubState:
 
     # Start container
     rc, _, err = _run_command(
-        f"docker compose up -d {_svc}", timeout=120, workdir=docker_proj
+        f"docker compose up -d {shlex.quote(_svc)}", timeout=120, workdir=docker_proj
     )
     if rc != 0:
         writer(
@@ -544,7 +545,7 @@ def unit_test_node(state: BuildSubState) -> BuildSubState:
 
     _health_url = _cfg.services.product.url + "/"
     rc, health_out, _ = _run_command(
-        f"curl -s -o /dev/null -w '%{{http_code}}' {_health_url}", timeout=30
+        f"curl -s -o /dev/null -w '%{{http_code}}' {shlex.quote(_health_url)}", timeout=30
     )
     if health_out.strip() not in ("200", "301", "302"):
         writer(
@@ -576,7 +577,7 @@ def unit_test_node(state: BuildSubState) -> BuildSubState:
         }
     )
     rc, test_out, test_err = _run_command(
-        f"docker compose exec {_svc} python -m pytest tests/ -v --tb=short 2>&1",
+        f"docker compose exec {shlex.quote(_svc)} python -m pytest tests/ -v --tb=short 2>&1",
         timeout=120,
         workdir=docker_proj,
     )
@@ -645,7 +646,7 @@ def int_test_node(state: BuildSubState) -> BuildSubState:
 
     # Ensure container is running
     rc, _, err = _run_command(
-        f"docker compose up -d {_svc}", timeout=120, workdir=docker_proj
+        f"docker compose up -d {shlex.quote(_svc)}", timeout=120, workdir=docker_proj
     )
     if rc != 0:
         # If no Docker daemon is reachable, integration tests cannot run.
@@ -673,7 +674,7 @@ def int_test_node(state: BuildSubState) -> BuildSubState:
     subprocess.run(["sleep", "5"], timeout=10)
 
     rc, health_out, _ = _run_command(
-        f"curl -s -o /dev/null -w '%{{http_code}}' {_health_url}", timeout=30
+        f"curl -s -o /dev/null -w '%{{http_code}}' {shlex.quote(_health_url)}", timeout=30
     )
     if health_out.strip() in ("200", "301", "302"):
         state["int_test_result"] = "pass"
@@ -892,7 +893,7 @@ def deploy_gate_node(state: BuildSubState) -> BuildSubState:
 
     # Check 1: Container running
     rc, out, err = _run_command(
-        f"docker compose ps {_svc} --format '{{{{.Status}}}}'", workdir=docker_proj
+        f"docker compose ps {shlex.quote(_svc)} --format '{{{{.Status}}}}'", workdir=docker_proj
     )
     if rc != 0 or "Up" not in out:
         writer(
@@ -914,7 +915,7 @@ def deploy_gate_node(state: BuildSubState) -> BuildSubState:
 
     # Check 2: Health endpoint
     rc, health_out, _ = _run_command(
-        f"curl -s -o /dev/null -w '%{{http_code}}' {_health_url}",
+        f"curl -s -o /dev/null -w '%{{http_code}}' {shlex.quote(_health_url)}",
         timeout=15,
         workdir=docker_proj,
     )
@@ -938,7 +939,7 @@ def deploy_gate_node(state: BuildSubState) -> BuildSubState:
 
     # Check 3: Logs for startup errors
     rc, logs, _ = _run_command(
-        f"docker compose logs {_svc} --tail=20", timeout=10, workdir=docker_proj
+        f"docker compose logs {shlex.quote(_svc)} --tail=20", timeout=10, workdir=docker_proj
     )
     if any(kw in logs for kw in ["Traceback", "ImportError", "SyntaxError"]):
         writer(

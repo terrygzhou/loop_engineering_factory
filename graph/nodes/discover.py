@@ -66,6 +66,17 @@ from graph.nodes.discover_interview import _refine_idea  # noqa: F401
 from tools.llm import invoke_skill  # noqa: F401
 
 
+def _safe_project_name(name: str) -> str:
+    """EYWA-409: keep a project name a single safe path segment.
+
+    Replaces ``/`` and ``\\`` with ``-`` and strips leading/trailing
+    dots/spaces so ``../x`` or ``a/b`` cannot escape the workspace.
+    Ordinary names (spaces, hyphens) pass through unchanged.
+    """
+    cleaned = str(name or "Untitled").replace("/", "-").replace("\\", "-").strip().strip(".")
+    return cleaned or "Untitled"
+
+
 async def discover_node(state: dict) -> dict:
     writer = safe_stream_writer()  # fallback for tests/CLI
 
@@ -227,6 +238,10 @@ async def discover_node(state: dict) -> dict:
             recipe_shape = {}
 
     # ── Derive project_folder ──
+    # EYWA-409: a user/ArcKit-supplied name must stay inside the workspace:
+    # strip path separators and leading/trailing dots so `../x` or `a/b`
+    # cannot escape `workspace_dir`.
+    project_name = _safe_project_name(project_name)
     project_folder = state.get("project_folder", "")
     if not project_folder:
         workspace = _cfg.paths.workspace_dir

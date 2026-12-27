@@ -182,8 +182,12 @@ def _git_clone_or_pull(repo: str, ref: str, dest: Path) -> None:
     Raises SkillUpdateError on any failure.
     """
     timeout = getattr(config.Skills, "update_timeout_s", 120)
+    # EYWA-409: a ref/repo starting with '-' would be parsed as a git flag
+    # (e.g. `--upload-pack=...`); keep both as positional values.
+    if ref.startswith("-") or repo.startswith("-"):
+        raise SkillUpdateError(f"Invalid ref/repo (leading '-'): {repo}@{ref}")
     if not dest.exists():
-        cmd = ["git", "clone", "--depth", "1", "--branch", ref, repo, str(dest)]
+        cmd = ["git", "clone", "--depth", "1", "--branch", ref, "--", repo, str(dest)]
         try:
             subprocess.run(
                 cmd, check=True, capture_output=True, text=True, timeout=timeout
